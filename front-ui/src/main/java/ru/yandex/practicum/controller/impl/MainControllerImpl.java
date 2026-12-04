@@ -5,18 +5,19 @@ import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.validation.BindingResult;
 import org.springframework.web.servlet.mvc.support.RedirectAttributes;
-import ru.yandex.practicum.mybank.commons.dto.AccountProfileRequest;
-import ru.yandex.practicum.mybank.commons.dto.AccountResponse;
-import ru.yandex.practicum.mybank.commons.dto.CashOperationRequest;
-import ru.yandex.practicum.mybank.commons.dto.TransferRequest;
 import ru.yandex.practicum.controller.MainController;
 import ru.yandex.practicum.controller.dto.AccountProfileForm;
 import ru.yandex.practicum.controller.dto.CashOperationForm;
 import ru.yandex.practicum.controller.dto.TransferForm;
 import ru.yandex.practicum.exception.MoneyOperationRejectedException;
 import ru.yandex.practicum.exception.ProfileUpdateRejectedException;
+import ru.yandex.practicum.mybank.commons.dto.AccountProfileRequest;
+import ru.yandex.practicum.mybank.commons.dto.AccountResponse;
+import ru.yandex.practicum.mybank.commons.dto.CashOperationRequest;
+import ru.yandex.practicum.mybank.commons.dto.TransferRequest;
 import ru.yandex.practicum.service.AccountsClient;
 import ru.yandex.practicum.service.MoneyOperationsClient;
+
 
 @Controller
 @RequiredArgsConstructor

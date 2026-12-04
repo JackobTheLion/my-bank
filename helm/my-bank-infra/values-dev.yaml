@@ -1,0 +1,4 @@
+kafka:
+  clusterName: bank-kafka
+  storage:
+    size: 5Gi

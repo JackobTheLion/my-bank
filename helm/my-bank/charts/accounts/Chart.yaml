@@ -1,0 +1,5 @@
+apiVersion: v2
+name: accounts
+description: Микросервис accounts приложения My Bank
+type: application
+version: 0.1.0

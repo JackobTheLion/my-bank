@@ -6,16 +6,17 @@ import org.springframework.stereotype.Service;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
 import org.springframework.web.client.RestClientResponseException;
+import ru.yandex.practicum.exception.MoneyOperationRejectedException;
 import ru.yandex.practicum.mybank.commons.dto.CashOperationRequest;
 import ru.yandex.practicum.mybank.commons.dto.TransferRequest;
-import ru.yandex.practicum.exception.MoneyOperationRejectedException;
 import ru.yandex.practicum.service.MoneyOperationsClient;
+
 
 @Service
 @RequiredArgsConstructor
 public class MoneyOperationsClientImpl implements MoneyOperationsClient {
 
-    private static final String UNCONFIRMED = "Не удалось подтвердить операцию. Попробуйте позднее.";
+    private static final String UNCONFIRMED = "Не удалось подтвердить результат операции. Проверьте баланс перед новой операцией.";
 
     private final RestClient gateway;
 
@@ -50,4 +51,5 @@ public class MoneyOperationsClientImpl implements MoneyOperationsClient {
             throw new MoneyOperationRejectedException(UNCONFIRMED, exception);
         }
     }
+
 }

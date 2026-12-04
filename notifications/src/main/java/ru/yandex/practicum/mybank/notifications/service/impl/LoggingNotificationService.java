@@ -3,7 +3,7 @@ package ru.yandex.practicum.mybank.notifications.service.impl;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Service;
-import ru.yandex.practicum.mybank.commons.dto.NotificationRequest;
+import ru.yandex.practicum.mybank.commons.event.NotificationEvent;
 import ru.yandex.practicum.mybank.notifications.service.NotificationService;
 
 @Slf4j
@@ -12,7 +12,8 @@ import ru.yandex.practicum.mybank.notifications.service.NotificationService;
 public class LoggingNotificationService implements NotificationService {
 
     @Override
-    public void notify(NotificationRequest request) {
-        log.info("Notification received: login={}, type={}", request.login(), request.type());
+    public void notify(NotificationEvent event) {
+        log.info("Notification received: login={}, type={}, eventId={}, occurredAt={}",
+                event.login(), event.eventType(), event.eventId(), event.occurredAt());
     }
 }

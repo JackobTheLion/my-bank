@@ -1,19 +1,37 @@
 spring:
   application:
     name: cash
-  config:
-    import: "consul:"
-  cloud:
-    consul:
-      host: ${CONSUL_HOST:consul}
-      port: ${CONSUL_PORT:8500}
-      config:
-        format: YAML
-      discovery:
-        query-passing: true
-    loadbalancer:
-      cache:
-        enabled: false
+  datasource:
+    url: ${SPRING_DATASOURCE_URL:jdbc:postgresql://postgres:5432/my_bank}
+    username: ${SPRING_DATASOURCE_USERNAME:postgres}
+    password: ${SPRING_DATASOURCE_PASSWORD:postgres-local}
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+    properties:
+      hibernate:
+        default_schema: ${operations.database.schema}
+  liquibase:
+    change-log: classpath:/db/cash/changelog.xml
+    default-schema: ${operations.database.schema}
+    liquibase-schema: ${operations.database.schema}
+    parameters:
+      operationSchema: ${operations.database.schema}
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+    template:
+      default-topic: ${NOTIFICATIONS_TOPIC:bank.notifications}
+    producer:
+      acks: all
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.springframework.kafka.support.serializer.JsonSerializer
+      properties:
+        enable.idempotence: true
+        max.block.ms: 5000
+        request.timeout.ms: 5000
+        delivery.timeout.ms: 10000
+        spring.json.add.type.headers: false
   security:
     oauth2:
       resourceserver:
@@ -32,7 +50,20 @@ spring:
             authorization-grant-type: client_credentials
             client-id: ${CASH_ACCOUNTS_CLIENT_ID:cash}
             client-secret: ${CASH_ACCOUNTS_CLIENT_SECRET}
-            scope: accounts:cash,notifications:write
+            scope: accounts:cash
 
 server:
   port: ${SERVER_PORT:8083}
+
+operations:
+  database:
+    schema: ${CASH_DATABASE_SCHEMA:cash}
+
+accounts:
+  base-url: ${ACCOUNTS_BASE_URL:http://accounts:8082}
+
+management:
+  endpoint:
+    health:
+      probes:
+        enabled: true

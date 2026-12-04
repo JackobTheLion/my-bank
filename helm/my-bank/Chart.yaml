@@ -1,0 +1,24 @@
+apiVersion: v2
+name: my-bank
+description: Микросервисы приложения My Bank
+type: application
+version: 0.7.0
+dependencies:
+  - name: front-ui
+    version: 0.1.0
+    repository: file://charts/front-ui
+  - name: gateway
+    version: 0.1.0
+    repository: file://charts/gateway
+  - name: accounts
+    version: 0.1.0
+    repository: file://charts/accounts
+  - name: cash
+    version: 0.1.0
+    repository: file://charts/cash
+  - name: transfer
+    version: 0.1.0
+    repository: file://charts/transfer
+  - name: notifications
+    version: 0.1.0
+    repository: file://charts/notifications

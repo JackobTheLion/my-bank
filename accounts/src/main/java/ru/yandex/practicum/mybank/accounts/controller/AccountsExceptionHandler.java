@@ -26,4 +26,5 @@ public class AccountsExceptionHandler {
     public ProblemDetail handleAccountConflict(AccountConflictException exception) {
         return ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, exception.getMessage());
     }
+
 }

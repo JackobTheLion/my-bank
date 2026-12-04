@@ -14,10 +14,13 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.context.jdbc.Sql;
 import org.springframework.test.web.servlet.MockMvc;
 import ru.yandex.practicum.mybank.accounts.service.MoneyOperationService;
+import ru.yandex.practicum.mybank.commons.dto.AccountsCashOperationRequest;
 import ru.yandex.practicum.mybank.commons.dto.AccountsTransferRequest;
+import ru.yandex.practicum.mybank.commons.dto.CashAction;
 import ru.yandex.practicum.mybank.commons.dto.MoneyOperationResponse;
 
 import java.time.LocalDate;
+import java.util.List;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
@@ -31,7 +34,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 @SpringBootTest(properties = {
         "spring.config.location=classpath:/application-test.yaml",
-        "accounts.database.schema=accounts_test"
+        "accounts.database.schema=accounts_test",
+        "management.endpoint.health.probes.enabled=true"
 })
 @AutoConfigureMockMvc
 @Sql(statements = {
@@ -44,6 +48,21 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
                 """
 })
 class CurrentAccountIntegrationTest {
+
+    @Test
+    void treatsRepeatedCashRequestsAsSeparateOperations() {
+        AccountsCashOperationRequest request = new AccountsCashOperationRequest("ivanov", CashAction.DEPOSIT, 20);
+        assertThat(moneyOperationService.applyCashOperation(request).balance()).isEqualTo(120L);
+        assertThat(moneyOperationService.applyCashOperation(request).balance()).isEqualTo(140L);
+        assertThat(balance("ivanov")).isEqualTo(140L);
+    }
+
+    @Test
+    void exposesHealthWithoutAuthentication() throws Exception {
+        for (String path : List.of("/actuator/health", "/actuator/health/liveness", "/actuator/health/readiness")) {
+            mvc.perform(get(path)).andExpect(status().isOk()).andExpect(jsonPath("$.status").value("UP"));
+        }
+    }
 
     @Autowired
     private MockMvc mvc;
@@ -101,13 +120,6 @@ class CurrentAccountIntegrationTest {
                 .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
                 .andExpect(jsonPath("$.status").value(404))
                 .andExpect(jsonPath("$.detail").value("Account not found"));
-    }
-
-    @Test
-    void exposesHealthForConsulWithoutAuthentication() throws Exception {
-        mvc.perform(get("/actuator/health"))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.status").value("UP"));
     }
 
     @Test

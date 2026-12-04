@@ -14,7 +14,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import ru.yandex.practicum.mybank.cash.config.CashSecurityConfiguration;
 import ru.yandex.practicum.mybank.cash.controller.impl.CashControllerImpl;
-import ru.yandex.practicum.mybank.cash.exception.CashOperationException;
+import ru.yandex.practicum.mybank.cash.exception.OperationRejectedException;
 import ru.yandex.practicum.mybank.cash.service.CashOperationService;
 import ru.yandex.practicum.mybank.commons.dto.CashAction;
 import ru.yandex.practicum.mybank.commons.dto.CashOperationRequest;
@@ -27,8 +27,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 @WebMvcTest(controllers = CashControllerImpl.class, properties = "spring.config.location=classpath:/application-test.yaml")
-@Import(CashSecurityConfiguration.class)
+@Import({CashSecurityConfiguration.class, OperationExceptionHandler.class})
 class CashControllerTest {
+
 
     @Autowired
     private MockMvc mvc;
@@ -87,7 +88,7 @@ class CashControllerTest {
         stubToken("cash:write", "ivanov");
         CashOperationRequest request = new CashOperationRequest(CashAction.WITHDRAW, 100);
         when(cashOperationService.applyCashOperation("ivanov", request))
-                .thenThrow(new CashOperationException(HttpStatus.CONFLICT, "Insufficient funds", null));
+                .thenThrow(new OperationRejectedException(HttpStatus.CONFLICT, "Insufficient funds"));
 
         submit("""
                 {"action":"WITHDRAW","amount":100}
