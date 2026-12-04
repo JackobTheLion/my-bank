@@ -1,24 +1,32 @@
 spring:
   application:
     name: notifications
-  config:
-    import: "consul:"
-  cloud:
-    consul:
-      host: ${CONSUL_HOST:consul}
-      port: ${CONSUL_PORT:8500}
-      config:
-        format: YAML
-  security:
-    oauth2:
-      resourceserver:
-        jwt:
-          audiences:
-            - notifications
-
-server:
-  port: ${SERVER_PORT:8085}
+  main:
+    web-application-type: none
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+    producer:
+      acks: all
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.springframework.kafka.support.serializer.JsonSerializer
+      properties:
+        enable.idempotence: true
+        max.block.ms: 5000
+        request.timeout.ms: 5000
+        delivery.timeout.ms: 10000
+        spring.json.add.type.headers: false
+    consumer:
+      group-id: ${NOTIFICATIONS_GROUP_ID:notifications}
+      enable-auto-commit: false
+      auto-offset-reset: earliest
+      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      value-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      properties:
+        allow.auto.create.topics: false
+    listener:
+      ack-mode: record
 
 notifications:
+  topic: ${NOTIFICATIONS_TOPIC:bank.notifications}
   logging:
     enabled: ${NOTIFICATIONS_LOGGING_ENABLED:true}

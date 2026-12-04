@@ -1,0 +1,13 @@
+image: postgres:17
+storage: 5Gi
+schemas:
+  - accounts
+  - cash
+  - transfer
+  - keycloak
+resources:
+  requests:
+    cpu: 100m
+    memory: 128Mi
+  limits:
+    memory: 512Mi

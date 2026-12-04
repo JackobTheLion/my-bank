@@ -1,4 +1,21 @@
 spring:
-  cloud:
-    consul:
-      enabled: false
+  datasource:
+    url: jdbc:h2:mem:transfer;MODE=PostgreSQL;INIT=CREATE SCHEMA IF NOT EXISTS transfer
+    username: sa
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+    properties:
+      hibernate:
+        default_schema: transfer
+  liquibase:
+    change-log: classpath:/db/transfer/changelog.xml
+    default-schema: transfer
+    liquibase-schema: transfer
+    parameters:
+      operationSchema: transfer
+operations:
+  database:
+    schema: transfer
+  scheduling-enabled: false

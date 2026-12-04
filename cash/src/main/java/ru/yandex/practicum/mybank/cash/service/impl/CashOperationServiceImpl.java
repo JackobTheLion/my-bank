@@ -1,79 +1,71 @@
 package ru.yandex.practicum.mybank.cash.service.impl;
 
 import lombok.RequiredArgsConstructor;
-import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.ProblemDetail;
 import org.springframework.security.oauth2.core.OAuth2AuthorizationException;
 import org.springframework.stereotype.Service;
-import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
 import org.springframework.web.client.RestClientResponseException;
-import ru.yandex.practicum.mybank.cash.exception.CashOperationException;
+import ru.yandex.practicum.mybank.cash.exception.OperationRejectedException;
+import ru.yandex.practicum.mybank.cash.exception.OperationUnavailableException;
+import ru.yandex.practicum.mybank.cash.model.RecordedMoneyOperation;
+import ru.yandex.practicum.mybank.cash.service.AccountsOperationClient;
 import ru.yandex.practicum.mybank.cash.service.CashOperationService;
-import ru.yandex.practicum.mybank.commons.dto.AccountsCashOperationRequest;
+import ru.yandex.practicum.mybank.cash.service.OperationJournalService;
 import ru.yandex.practicum.mybank.commons.dto.CashAction;
 import ru.yandex.practicum.mybank.commons.dto.CashOperationRequest;
 import ru.yandex.practicum.mybank.commons.dto.MoneyOperationResponse;
-import ru.yandex.practicum.mybank.commons.dto.NotificationRequest;
+import ru.yandex.practicum.mybank.commons.event.NotificationEventType;
 
 @Service
 @RequiredArgsConstructor
-@Slf4j
 public class CashOperationServiceImpl implements CashOperationService {
-
-    private final RestClient cashClient;
+    private final AccountsOperationClient accounts;
+    private final OperationJournalService journal;
 
     @Override
     public MoneyOperationResponse applyCashOperation(String login, CashOperationRequest request) {
-        MoneyOperationResponse response = updateBalance(login, request);
-        sendNotification(login, request.action());
+        NotificationEventType eventType = request.action() == CashAction.DEPOSIT ? NotificationEventType.CASH_DEPOSITED : NotificationEventType.CASH_WITHDRAWN;
+        RecordedMoneyOperation operation = new RecordedMoneyOperation(login, null, eventType, request.amount());
+        MoneyOperationResponse response = execute(operation);
+        operation.setBalance(response.balance());
+        journal.register(operation);
         return response;
     }
 
-    private MoneyOperationResponse updateBalance(String login, CashOperationRequest request) {
+    private MoneyOperationResponse execute(RecordedMoneyOperation operation) {
         try {
-            MoneyOperationResponse response = cashClient.post()
-                    .uri("http://accounts/internal/accounts/cash-operations")
-                    .body(new AccountsCashOperationRequest(login, request.action(), request.amount()))
-                    .retrieve()
-                    .body(MoneyOperationResponse.class);
+            MoneyOperationResponse response = accounts.execute(operation);
             if (response == null || response.balance() == null) {
-                throw accountsUnavailable(null);
+                throw new OperationUnavailableException();
             }
             return response;
         } catch (RestClientResponseException exception) {
-            throw translateAccountsError(exception);
-        } catch (IllegalStateException | OAuth2AuthorizationException | RestClientException exception) {
-            throw accountsUnavailable(exception);
+            int status = exception.getStatusCode().value();
+            if (status == 400 || status == 404 || status == 409) {
+                throw new OperationRejectedException(HttpStatus.valueOf(status), detail(exception));
+            }
+            throw new OperationUnavailableException();
+        } catch (RestClientException | OAuth2AuthorizationException exception) {
+            throw new OperationUnavailableException();
         }
     }
 
-    private void sendNotification(String login, CashAction action) {
-        String type = switch (action) {
-            case DEPOSIT -> "CASH_DEPOSITED";
-            case WITHDRAW -> "CASH_WITHDRAWN";
-        };
+    private String detail(RestClientResponseException exception) {
         try {
-            cashClient.post()
-                    .uri("http://notifications/internal/notifications")
-                    .body(new NotificationRequest(login, type))
-                    .retrieve()
-                    .toBodilessEntity();
-        } catch (IllegalStateException | OAuth2AuthorizationException | RestClientException exception) {
-            log.warn("Cash notification {} delivery failed ({})", type, exception.getClass().getSimpleName());
+            ProblemDetail problem = exception.getResponseBodyAs(ProblemDetail.class);
+            if (problem != null && problem.getDetail() != null) {
+                return problem.getDetail();
+            }
+        } catch (RuntimeException unreadableBody) {
+            // В ответах без ProblemDetail сохраняем описание статуса.
         }
-    }
-
-    private CashOperationException translateAccountsError(RestClientResponseException exception) {
-        return switch (exception.getStatusCode().value()) {
-            case 400 -> new CashOperationException(HttpStatus.BAD_REQUEST, "Invalid cash operation", exception);
-            case 404 -> new CashOperationException(HttpStatus.NOT_FOUND, "Account not found", exception);
-            case 409 -> new CashOperationException(HttpStatus.CONFLICT, "Insufficient funds", exception);
-            default -> accountsUnavailable(exception);
+        return switch (HttpStatus.valueOf(exception.getStatusCode().value())) {
+            case BAD_REQUEST -> "Invalid money operation";
+            case NOT_FOUND -> "Account not found";
+            case CONFLICT -> "Insufficient funds";
+            default -> throw new IllegalStateException("Unexpected rejection status");
         };
-    }
-
-    private CashOperationException accountsUnavailable(Throwable cause) {
-        return new CashOperationException(HttpStatus.SERVICE_UNAVAILABLE, "Accounts service is unavailable", cause);
     }
 }

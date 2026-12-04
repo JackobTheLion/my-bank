@@ -1,0 +1,21 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ .Chart.Name }}-config
+data:
+  application-kubernetes.yaml: |
+    spring:
+      cloud:
+        gateway:
+          server:
+            webmvc:
+              routes:
+                - id: accounts
+                  uri: http://accounts:8082
+                  predicates: [Path=/accounts/**]
+                - id: cash
+                  uri: http://cash:8083
+                  predicates: [Path=/cash/**]
+                - id: transfer
+                  uri: http://transfer:8084
+                  predicates: [Path=/transfer/**]

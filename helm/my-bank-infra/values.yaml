@@ -1,0 +1,13 @@
+kafka:
+  enabled: true
+keycloak:
+  enabled: true
+global:
+  frontUiUrl: http://localhost:8080
+  credentials:
+    databaseUsername: postgres
+    databasePassword: postgres-local
+    keycloakAdminPassword: keycloak-admin-local
+    frontUiClientSecret: front-ui-local
+    cashClientSecret: cash-accounts-local
+    transferClientSecret: transfer-accounts-local

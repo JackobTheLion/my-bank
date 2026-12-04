@@ -1,0 +1,23 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ .Chart.Name }}-config
+data:
+  application-kubernetes.yaml: |
+    spring:
+      datasource:
+        url: jdbc:postgresql://postgres:5432/my_bank
+      security:
+        oauth2:
+          resourceserver:
+            jwt:
+              issuer-uri: http://keycloak.localhost:8180/realms/my-bank
+              jwk-set-uri: {{ printf "%s/realms/my-bank/protocol/openid-connect/certs" (trimSuffix "/" .Values.global.keycloakUrl) | quote }}
+      kafka:
+        bootstrap-servers: bank-kafka-kafka-bootstrap:9092
+        template:
+          default-topic: bank.notifications
+        producer:
+          acks: all
+          properties:
+            enable.idempotence: true

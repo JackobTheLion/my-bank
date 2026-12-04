@@ -1,0 +1,14 @@
+image: quay.io/keycloak/keycloak:26.8.2
+publicUrl: http://keycloak.localhost:8180
+resources:
+  requests:
+    cpu: 200m
+    memory: 256Mi
+  limits:
+    memory: 768Mi
+global:
+  frontUiUrl: http://localhost:8080
+  credentials:
+    frontUiClientSecret: front-ui-local
+    cashClientSecret: cash-accounts-local
+    transferClientSecret: transfer-accounts-local

@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog logicalFilePath="db/operations/changelog.xml" xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                  xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                  xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.31.xsd">
+    <changeSet id="003-batch-money-operation-notifications" author="my-bank">
+        <addColumn schemaName="${operationSchema}" tableName="money_operation">
+            <column name="next_attempt_at" type="TIMESTAMP WITH TIME ZONE"/>
+        </addColumn>
+        <update schemaName="${operationSchema}" tableName="money_operation">
+            <column name="next_attempt_at" valueComputed="created_at"/>
+        </update>
+        <addNotNullConstraint schemaName="${operationSchema}" tableName="money_operation"
+                              columnName="next_attempt_at" columnDataType="TIMESTAMP WITH TIME ZONE"/>
+        <createIndex schemaName="${operationSchema}" tableName="money_operation" indexName="idx_money_operation_delivery">
+            <column name="status"/>
+            <column name="next_attempt_at"/>
+            <column name="created_at"/>
+            <column name="id"/>
+        </createIndex>
+    </changeSet>
+</databaseChangeLog>

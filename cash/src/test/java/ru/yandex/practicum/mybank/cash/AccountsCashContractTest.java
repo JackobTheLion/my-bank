@@ -9,22 +9,19 @@ import org.springframework.cloud.contract.stubrunner.spring.AutoConfigureStubRun
 import org.springframework.cloud.contract.stubrunner.spring.StubRunnerPort;
 import org.springframework.cloud.contract.stubrunner.spring.StubRunnerProperties;
 import org.springframework.http.HttpStatus;
-import ru.yandex.practicum.mybank.cash.exception.CashOperationException;
+import ru.yandex.practicum.mybank.cash.exception.OperationRejectedException;
 import ru.yandex.practicum.mybank.cash.service.CashOperationService;
 import ru.yandex.practicum.mybank.commons.dto.CashAction;
 import ru.yandex.practicum.mybank.commons.dto.CashOperationRequest;
 import ru.yandex.practicum.mybank.commons.dto.MoneyOperationResponse;
 
-import static com.github.tomakehurst.wiremock.client.WireMock.containing;
-import static com.github.tomakehurst.wiremock.client.WireMock.okJson;
-import static com.github.tomakehurst.wiremock.client.WireMock.post;
-import static com.github.tomakehurst.wiremock.client.WireMock.urlEqualTo;
+import static com.github.tomakehurst.wiremock.client.WireMock.*;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
 
 @SpringBootTest(properties = {
         "spring.config.location=classpath:/application-test.yaml",
-        "stubrunner.cloud.loadbalancer.enabled=false",
+        "accounts.base-url=http://127.0.0.1:${stubrunner.runningstubs.accounts.port}",
         "spring.security.oauth2.resourceserver.jwt.jwk-set-uri=http://localhost/unused",
         "spring.security.oauth2.client.registration.cash.provider=keycloak",
         "spring.security.oauth2.client.registration.cash.client-id=cash",
@@ -61,7 +58,7 @@ class AccountsCashContractTest {
     @Test
     void reportsInsufficientFundsFromTheAccountsContract() {
         CashOperationRequest request = new CashOperationRequest(CashAction.WITHDRAW, 101);
-        assertThatExceptionOfType(CashOperationException.class)
+        assertThatExceptionOfType(OperationRejectedException.class)
                 .isThrownBy(() -> cashOperations.applyCashOperation("ivanov", request))
                 .satisfies(exception -> assertThat(exception.getStatus()).isEqualTo(HttpStatus.CONFLICT))
                 .withMessage("Insufficient funds");
