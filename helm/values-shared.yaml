@@ -1,0 +1,13 @@
+global:
+  frontUiUrl: http://localhost:18080
+  keycloakPublicUrl: http://keycloak.localhost:18180
+  keycloakUrl: http://keycloak:8180
+  kafka:
+    clusterName: bank-kafka
+    version: "4.3.2"
+    topic: bank.notifications
+    deadLetterTopic: bank.notifications.dlt
+    compose:
+      advertisedHost: host.docker.internal
+      advertisedPort: 9092
+      nodePort: 30082

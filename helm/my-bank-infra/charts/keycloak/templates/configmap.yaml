@@ -86,7 +86,7 @@ data:
           "standardFlowEnabled": true,
           "directAccessGrantsEnabled": false,
           "redirectUris": [
-            {{ printf "%s/login/oauth2/code/keycloak" .Values.global.frontUiUrl | quote }}
+            {{ printf "%s/login/oauth2/code/keycloak" (trimSuffix "/" .Values.global.frontUiUrl) | quote }}
           ],
           "attributes": {
             "post.logout.redirect.uris": {{ printf "%s/" (trimSuffix "/" .Values.global.frontUiUrl) | quote }}

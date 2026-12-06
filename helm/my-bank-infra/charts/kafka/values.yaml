@@ -1,7 +1,4 @@
-clusterName: bank-kafka
-version: "4.3.2"
 metadataVersion: "4.3-IV0"
-advertisedHost: host.docker.internal
 storage:
   size: 5Gi
 resources:
@@ -13,10 +10,5 @@ resources:
 jvmOptions:
   -Xms: 256m
   -Xmx: 512m
-topics:
-  - name: bank.notifications
-    partitions: 1
-    retentionMs: 604800000
-  - name: bank.notifications.dlt
-    partitions: 1
-    retentionMs: 604800000
+partitions: 1
+retentionMs: 604800000

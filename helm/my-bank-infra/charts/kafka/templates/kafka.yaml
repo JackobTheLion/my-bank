@@ -1,11 +1,15 @@
+{{- $kafka := .Values.global.kafka -}}
+{{- $compose := $kafka.compose -}}
 apiVersion: kafka.strimzi.io/v1
 kind: Kafka
 metadata:
-  name: {{ .Values.clusterName }}
+  name: {{ $kafka.clusterName }}
   namespace: {{ .Release.Namespace }}
+  labels:
+    app.kubernetes.io/instance: {{ .Release.Name | quote }}
 spec:
   kafka:
-    version: {{ .Values.version | quote }}
+    version: {{ $kafka.version | quote }}
     metadataVersion: {{ .Values.metadataVersion | quote }}
     listeners:
       - name: plain
@@ -14,13 +18,14 @@ spec:
         tls: false
       - name: compose
         port: 9094
-        type: internal
+        type: nodeport
         tls: false
         configuration:
           brokers:
             - broker: 0
-              advertisedHost: {{ .Values.advertisedHost | quote }}
-              advertisedPort: 9092
+              nodePort: {{ $compose.nodePort }}
+              advertisedHost: {{ $compose.advertisedHost | quote }}
+              advertisedPort: {{ $compose.advertisedPort }}
     config:
       auto.create.topics.enable: false
       num.partitions: 1

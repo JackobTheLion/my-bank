@@ -8,7 +8,6 @@ resources:
   limits:
     memory: 768Mi
 global:
-  keycloakUrl: http://keycloak:8180
   imageTag: dev
   imagePullPolicy: Never
   javaToolOptions: -XX:MaxRAMPercentage=65 -XX:InitialRAMPercentage=20

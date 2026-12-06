@@ -29,14 +29,14 @@ Consul в проекте не используется.
 
 ## Предварительные условия
 
-Для запуска считаем, что уже подготовлены:
+Для запуска нужны Docker Desktop, Minikube, kubectl и Helm не ниже `3.14`. Для Maven-проверок нужен JDK 21.
 
-- Docker Desktop, Minikube, kubectl и Helm не ниже `3.14`. Для Maven-проверок нужен JDK 21.
-- локальный Kubernetes-кластер с контекстом `my-bank` и namespace `dev`;
-- Strimzi Operator, настроенный на namespace `dev`.
+Для чистой установки запустите Minikube с Kubernetes `1.37.0`:
 
-Адрес Kafka внутри Kubernetes — `bank-kafka-kafka-bootstrap:9092`. Сабчарт Kafka сохранён в зонтичном чарте
-инфраструктуры.
+```bash
+minikube start -p my-bank --driver=docker --kubernetes-version=v1.37.0 --cpus=4 --memory=6144 \
+  --ports=127.0.0.1:18080:30080,127.0.0.1:18180:30081,127.0.0.1:9092:30082
+```
 
 ## Helm-чарты
 
@@ -47,11 +47,16 @@ Consul в проекте не используется.
 | `helm/my-bank-infra` | Сабчарты PostgreSQL, Keycloak, Kafka и общий Secret `bank-credentials` |
 | `helm/my-bank`       | Сабчарты Front UI, Gateway, Accounts, Cash, Transfer и Notifications   |
 
-У каждого компонента свои `Chart.yaml`, `values.yaml` и шаблоны. У микросервисов Kafka-настройки находятся в
-соответствующих ConfigMaps. Поды загружают их как `application-kubernetes.yaml` вместе с профилем `kubernetes`.
+Скрипт передаёт обоим чартам общие настройки из `helm/values-shared.yaml`. Из имени Kafka-кластера строится
+внутренний адрес брокера. Основной топик задан в `global.kafka.topic`, а DLT — в `global.kafka.deadLetterTopic`.
+Инфраструктурный чарт создаёт оба топика, а Notifications использует те же имена. Группа потребителей Notifications
+остаётся
+`notifications`, поэтому при обновлении сервиса он продолжает читать с сохранённой позиции в том же кластере и топике.
+
+Поды загружают настройки из ConfigMaps как `application-kubernetes.yaml` вместе с профилем `kubernetes`.
 Приложение использует Secret `bank-credentials`, который создаёт инфраструктурный чарт в том же namespace.
 
-Образ, диск и создаваемые схемы PostgreSQL заданы в `helm/my-bank-infra/charts/postgres/values.yaml`; образ и адрес
+Образ, диск и создаваемые схемы PostgreSQL заданы в `helm/my-bank-infra/charts/postgres/values.yaml`; образ
 Keycloak — в `helm/my-bank-infra/charts/keycloak/values.yaml`. Общие пароли и client secrets находятся в
 `global.credentials` файла `helm/my-bank-infra/values.yaml`. При изменении схемы сервиса также обновите список
 `postgres.schemas` инфраструктурного чарта.
@@ -62,6 +67,9 @@ Keycloak — в `helm/my-bank-infra/charts/keycloak/values.yaml`. Общие п�
 `global.frontUiUrl`.
 
 Импорт создаёт отсутствующий realm; существующий realm повторный импорт не обновляет.
+При смене адреса Front UI в существующем realm обновите настройки клиента `front-ui` в Keycloak.
+В `Valid redirect URIs` укажите `<адрес Front UI>/login/oauth2/code/keycloak`, в `Valid post logout redirect URIs` —
+`<адрес Front UI>/`.
 
 ## Сборка образов
 
@@ -80,69 +88,83 @@ done
 
 ## Установка и запуск
 
-Установите инфраструктурный чарт, пока с отключённым Keycloak, т.к. для него нужен запущенный PostgreSQL:
+После сборки и загрузки образов запустите установку из корня проекта в том же терминале, где задан `IMAGE_TAG`.
 
 ```bash
-helm upgrade --install my-bank helm/my-bank-infra \
-  --kube-context my-bank -n dev -f helm/my-bank-infra/values-dev.yaml \
-  --set keycloak.enabled=false --wait --timeout 5m
+./scripts/deploy-kubernetes.sh "$IMAGE_TAG"
 ```
 
-Команда создаёт общий Secret `bank-credentials`, PostgreSQL и ресурсы Strimzi для Kafka. Strimzi разворачивает
-кластер `bank-kafka` и создаёт топики `bank.notifications` и `bank.notifications.dlt`.
+Чтобы сразу после установки запустить Helm-тест, используйте флаг '--run-test`.
 
-Перед его включением Keycloak проверьте готовность БД.
+Скрипт создаёт namespace `dev` и по умолчанию устанавливает Strimzi `1.3.1`, совместимую с Kafka `4.3.2`.
+Затем он устанавливает чарт `my-bank-infra`. При первой установке PostgreSQL запускается перед Keycloak.
+Скрипт ждёт статуса `Ready` у `bank-kafka`, обоих топиков и `bank.notifications.dlt`. После этого он
+устанавливает чарт `my-bank` с микросервисами. Адрес Kafka внутри Kubernetes — `bank-kafka-kafka-bootstrap:9092`.
 
-Включите Keycloak:
+Front UI и Keycloak доступны браузеру через NodePort и порты, опубликованные Minikube. Публичные адреса Front UI
+и Keycloak в `helm/values-shared.yaml` задают redirect URI и issuer. Для серверных запросов микросервисы используют
+внутренний адрес Keycloak `http://keycloak:8180`.
+
+- [Банк](http://localhost:18080/account): `ivanov` и `petrov`, пароль `bank-demo-local`.
+- [Keycloak](http://keycloak.localhost:18180/admin/): `admin`, пароль `keycloak-admin-local`.
+
+Посмотреть состояние приложения, Kafka и топиков:
 
 ```bash
-helm upgrade my-bank helm/my-bank-infra \
-  --kube-context my-bank -n dev -f helm/my-bank-infra/values-dev.yaml \
-  --set keycloak.enabled=true --wait --timeout 5m
+kubectl --context my-bank -n dev get pods,kafka,kafkatopic
 ```
-
-Дождитесь готовности.
-
-После готовности инфраструктуры установите приложение. Используйте терминал, где задан `IMAGE_TAG`:
-
-```bash
-helm upgrade --install my-bank-app helm/my-bank \
-  --kube-context my-bank -n dev -f helm/my-bank/values-dev.yaml \
-  --set-string "global.imageTag=$IMAGE_TAG" \
-  --wait --timeout 5m
-```
-
-В `helm/my-bank/values.yaml` задан `global.keycloakUrl: http://keycloak:8180`. Сервисы получают токены и ключи через DNS
-сервиса Keycloak; Front UI также использует этот адрес для серверных OAuth-запросов. Браузер использует публичный адрес
-`http://keycloak.localhost:8180`; этот же issuer проверяется в токенах. Для входа и выхода используются публичные
-endpoints, для серверных запросов — внутренние.
-
-Откройте доступ к Keycloak в отдельном терминале и оставьте его работающим:
-
-```bash
-kubectl --context my-bank -n dev port-forward service/keycloak 8180:8180
-```
-
-В ещё одном терминале откройте доступ к Front UI:
-
-```bash
-kubectl --context my-bank -n dev port-forward service/front-ui 8080:8080
-```
-
-- [Банк](http://localhost:8080/account): `ivanov` и `petrov`, пароль `bank-demo-local`.
-- [Keycloak](http://keycloak.localhost:8180/admin/): `admin`, пароль `keycloak-admin-local`.
-
-Проверить развёртывание:
 
 При изменении ConfigMap через Helm контрольная сумма в Deployment меняется и под пересоздаётся.
 
+### Kafka для Docker Compose
+
+Compose подключается к Kafka из Minikube через `host.docker.internal:9092`. Этот адрес ведёт на опубликованный
+NodePort единственного брокера. Kafka возвращает тот же адрес клиентам в своих метаданных.
+Если поменяли имена топиков в `helm/values-shared.yaml`, передайте их при запуске Compose через
+`NOTIFICATIONS_TOPIC` и `NOTIFICATIONS_DLT_TOPIC`.
+При смене опубликованного порта задайте новый адрес в `KAFKA_BOOTSTRAP_SERVERS`.
+
 ## Сборка и тесты
 
-Для сборки без Docker нужен JDK 21.
+Для сборки без Docker нужен JDK 21. Команду запустите из корня проекта.
 
 ```bash
 ./mvnw clean verify
 ```
+
+Для проверки развёрнутого приложения запустите Helm-тест. Он проверит доступность Deployment, наличие основного
+топика и DLT, отправит контрольное событие и найдёт его в журнале Notifications.
+
+```bash
+helm test my-bank-app --kube-context my-bank -n dev --logs --timeout 5m
+kubectl --context my-bank -n dev logs job/my-bank-app-smoke -c verify
+```
+
+### Проверка тома Kafka
+
+В тестовом профиле `my-bank-test` запустите Helm-тест выше с этим контекстом и запишите `SMOKE_EVENT_ID` из журнала.
+Команды ниже используют стандартные имена кластера Kafka и топика.
+
+```bash
+kubectl --context my-bank-test -n dev get pod/bank-kafka-dual-role-0 pvc/data-bank-kafka-dual-role-0 \
+  -o 'custom-columns=NAME:.metadata.name,UID:.metadata.uid,CLAIM:.spec.volumes[*].persistentVolumeClaim.claimName'
+kubectl --context my-bank-test -n dev delete pod bank-kafka-dual-role-0
+kubectl --context my-bank-test -n dev wait --for=create pod/bank-kafka-dual-role-0 --timeout=2m
+kubectl --context my-bank-test -n dev wait --for=condition=Ready pod/bank-kafka-dual-role-0 --timeout=5m
+kubectl --context my-bank-test -n dev get pod/bank-kafka-dual-role-0 pvc/data-bank-kafka-dual-role-0 \
+  -o 'custom-columns=NAME:.metadata.name,UID:.metadata.uid,CLAIM:.spec.volumes[*].persistentVolumeClaim.claimName'
+```
+
+У пода должен быть новый UID, а у подключённого PVC — прежний. Команда ниже читает записи из топика. Найдите среди них
+событие с сохранённым ID. Чтение завершится через 5 секунд без новых сообщений.
+
+```bash
+kubectl --context my-bank-test -n dev exec bank-kafka-dual-role-0 -c kafka -- \
+  /opt/kafka/bin/kafka-console-consumer.sh --bootstrap-server bank-kafka-kafka-bootstrap:9092 \
+  --topic bank.notifications --from-beginning --timeout-ms 5000 --consumer-property enable.auto.commit=false
+```
+
+Повторите Helm-тест в этом профиле, чтобы проверить обработку нового события.
 
 ### Общие параметры приложений
 
@@ -213,6 +235,7 @@ kubectl --context my-bank -n dev port-forward service/front-ui 8080:8080
 | `NOTIFICATIONS_LOGGING_ENABLED` | `true`                      | Запись уведомлений в лог             |
 | `KAFKA_BOOTSTRAP_SERVERS`       | `host.docker.internal:9092` | Адрес Kafka, доступный из контейнера |
 | `NOTIFICATIONS_TOPIC`           | `bank.notifications`        | Топик уведомлений                    |
+| `NOTIFICATIONS_DLT_TOPIC`       | `bank.notifications.dlt`    | Топик сообщений с ошибками           |
 | `NOTIFICATIONS_GROUP_ID`        | `notifications`             | Постоянная группа consumer           |
 
 ### PostgreSQL

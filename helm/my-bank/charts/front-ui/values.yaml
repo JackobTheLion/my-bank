@@ -1,5 +1,6 @@
 image: my-bank/front-ui
 port: 8080
+nodePort: 30080
 resources:
   requests:
     cpu: 100m
@@ -10,4 +11,3 @@ global:
   imageTag: dev
   imagePullPolicy: Never
   javaToolOptions: -XX:MaxRAMPercentage=65 -XX:InitialRAMPercentage=20
-  keycloakUrl: http://keycloak:8180

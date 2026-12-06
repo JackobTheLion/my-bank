@@ -42,7 +42,7 @@ spec:
                   name: bank-credentials
                   key: database-password
             - name: KC_HOSTNAME
-              value: {{ .Values.publicUrl | quote }}
+              value: {{ .Values.global.keycloakPublicUrl | quote }}
             - name: KC_HTTP_PORT
               value: "8180"
             - name: KC_BOOTSTRAP_ADMIN_USERNAME
@@ -54,6 +54,11 @@ spec:
                   key: keycloak-admin-password
             - name: JAVA_OPTS_KC_HEAP
               value: -Xms128m -Xmx384m
+          readinessProbe:
+            httpGet:
+              path: /realms/my-bank/.well-known/openid-configuration
+              port: 8180
+            periodSeconds: 5
           resources:
 {{ toYaml .Values.resources | indent 12 }}
           volumeMounts:

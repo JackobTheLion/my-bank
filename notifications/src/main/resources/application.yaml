@@ -28,5 +28,6 @@ spring:
 
 notifications:
   topic: ${NOTIFICATIONS_TOPIC:bank.notifications}
+  dead-letter-topic: ${NOTIFICATIONS_DLT_TOPIC:bank.notifications.dlt}
   logging:
     enabled: ${NOTIFICATIONS_LOGGING_ENABLED:true}

@@ -95,7 +95,7 @@ class ProfileNotificationKafkaIntegrationTest {
         String topic = "profile-retry-" + UUID.randomUUID();
         String group = "notifications-retry-" + UUID.randomUUID();
         try (Admin admin = admin()) {
-            createTopics(admin, topic, true);
+            createTopics(admin, topic, topic + ".dlt");
             try (ConfigurableApplicationContext accounts = NotificationIntegrationApplications.accounts(KAFKA, topic);
                  ConfigurableApplicationContext notifications = NotificationIntegrationApplications.notifications(
                          KAFKA, topic, group, RetryNotificationConfiguration.class)) {
@@ -111,8 +111,9 @@ class ProfileNotificationKafkaIntegrationTest {
     }
 
     @Test
-    void sendsFailedProcessingToDeadLetterAfterThreeAttemptsAndContinues(CapturedOutput output) throws Exception {
+    void sendsFailedProcessingToConfiguredDeadLetterTopicAndContinues(CapturedOutput output) throws Exception {
         String topic = "profile-dlt-" + UUID.randomUUID();
+        String deadLetterTopic = "profile-failures-" + UUID.randomUUID();
         String group = "notifications-dlt-" + UUID.randomUUID();
         UUID badId = UUID.randomUUID();
         UUID goodId = UUID.randomUUID();
@@ -126,9 +127,9 @@ class ProfileNotificationKafkaIntegrationTest {
                 }
                 """.formatted(badId);
         try (Admin admin = admin(); KafkaProducer<String, String> producer = producer()) {
-            createTopics(admin, topic, true);
+            createTopics(admin, topic, deadLetterTopic);
             try (ConfigurableApplicationContext notifications = NotificationIntegrationApplications.notifications(
-                    KAFKA, topic, group, RetryNotificationConfiguration.class)) {
+                    KAFKA, topic, deadLetterTopic, group, RetryNotificationConfiguration.class)) {
                 RetryNotificationService service = notifications.getBean(RetryNotificationService.class);
                 service.setFailuresBeforeSuccess(Integer.MAX_VALUE);
                 producer.send(new ProducerRecord<>(topic, "bad", badJson)).get(10, TimeUnit.SECONDS);
@@ -138,11 +139,11 @@ class ProfileNotificationKafkaIntegrationTest {
                     assertOffset(admin, group, topic, 2L);
                     assertThat(output).contains("eventId=" + goodId);
                 });
-                ConsumerRecord<String, String> deadLetter = readDeadLetter(topic);
+                ConsumerRecord<String, String> deadLetter = readDeadLetter(deadLetterTopic);
                 assertThat(deadLetter.key()).isEqualTo("bad");
                 assertThat(new ObjectMapper().readTree(deadLetter.value()).path("payload").asText()).isEqualTo(badJson);
                 assertDeadLetterHeaders(deadLetter, topic);
-                assertThat(latestOffset(admin, topic + ".dlt")).isEqualTo(1L);
+                assertThat(latestOffset(admin, deadLetterTopic)).isEqualTo(1L);
             }
         }
     }
@@ -170,7 +171,7 @@ class ProfileNotificationKafkaIntegrationTest {
         String group = "notifications-invalid-" + UUID.randomUUID();
         UUID goodId = UUID.randomUUID();
         try (Admin admin = admin(); KafkaProducer<String, String> producer = producer()) {
-            createTopics(admin, topic, true);
+            createTopics(admin, topic, topic + ".dlt");
             try (ConfigurableApplicationContext notifications =
                          NotificationIntegrationApplications.notifications(KAFKA, topic, group)) {
                 AtomicInteger failures = new AtomicInteger();
@@ -183,7 +184,7 @@ class ProfileNotificationKafkaIntegrationTest {
                     assertOffset(admin, group, topic, 2L);
                     assertThat(output).contains("eventId=" + goodId);
                 });
-                ConsumerRecord<String, String> deadLetter = readDeadLetter(topic);
+                ConsumerRecord<String, String> deadLetter = readDeadLetter(topic + ".dlt");
                 assertThat(deadLetter.key()).isEqualTo("bad");
                 assertThat(new ObjectMapper().readTree(deadLetter.value()).path("payload").asText()).isEqualTo(badJson);
                 assertDeadLetterHeaders(deadLetter, topic);
@@ -198,7 +199,7 @@ class ProfileNotificationKafkaIntegrationTest {
         String group = "notifications-dlt-unavailable-" + UUID.randomUUID();
         UUID goodId = UUID.randomUUID();
         try (Admin admin = admin(); KafkaProducer<String, String> producer = producer()) {
-            createTopics(admin, topic, false);
+            admin.createTopics(List.of(new NewTopic(topic, 1, (short) 1))).all().get(10, TimeUnit.SECONDS);
             try (ConfigurableApplicationContext notifications =
                          NotificationIntegrationApplications.notifications(KAFKA, topic, group)) {
                 RetryListener retries = mock(RetryListener.class);
@@ -215,15 +216,14 @@ class ProfileNotificationKafkaIntegrationTest {
                     assertOffset(admin, group, topic, 2L);
                     assertThat(output).contains("eventId=" + goodId);
                 });
-                assertThat(new ObjectMapper().readTree(readDeadLetter(topic).value()).path("payload").asText()).isEqualTo("{broken-json");
+                assertThat(new ObjectMapper().readTree(readDeadLetter(topic + ".dlt").value()).path("payload").asText())
+                        .isEqualTo("{broken-json");
             }
         }
     }
 
-    private void createTopics(Admin admin, String topic, boolean includeDeadLetter) throws Exception {
-        List<NewTopic> topics = includeDeadLetter
-                ? List.of(new NewTopic(topic, 1, (short) 1), new NewTopic(topic + ".dlt", 1, (short) 1))
-                : List.of(new NewTopic(topic, 1, (short) 1));
+    private void createTopics(Admin admin, String topic, String deadLetterTopic) throws Exception {
+        List<NewTopic> topics = List.of(new NewTopic(topic, 1, (short) 1), new NewTopic(deadLetterTopic, 1, (short) 1));
         admin.createTopics(topics).all().get(10, TimeUnit.SECONDS);
     }
 
@@ -238,11 +238,11 @@ class ProfileNotificationKafkaIntegrationTest {
                 """.formatted(eventId, login);
     }
 
-    private ConsumerRecord<String, String> readDeadLetter(String sourceTopic) {
+    private ConsumerRecord<String, String> readDeadLetter(String deadLetterTopic) {
         try (KafkaConsumer<String, String> consumer = new KafkaConsumer<>(
                 Map.of("bootstrap.servers", KAFKA.getBootstrapServers(), "enable.auto.commit", false),
                 new StringDeserializer(), new StringDeserializer())) {
-            consumer.assign(List.of(new TopicPartition(sourceTopic + ".dlt", 0)));
+            consumer.assign(List.of(new TopicPartition(deadLetterTopic, 0)));
             consumer.seekToBeginning(consumer.assignment());
             long deadline = System.nanoTime() + Duration.ofSeconds(30).toNanos();
             while (System.nanoTime() < deadline) {

@@ -14,8 +14,8 @@ import java.nio.charset.StandardCharsets;
 
 public class JsonDeadLetterPublishingRecoverer extends DeadLetterPublishingRecoverer {
 
-    public JsonDeadLetterPublishingRecoverer(KafkaTemplate<Object, Object> template) {
-        super(template, (record, exception) -> new TopicPartition(record.topic() + ".dlt", record.partition()));
+    public JsonDeadLetterPublishingRecoverer(KafkaTemplate<Object, Object> template, String deadLetterTopic) {
+        super(template, (record, exception) -> new TopicPartition(deadLetterTopic, record.partition()));
     }
 
     @Override

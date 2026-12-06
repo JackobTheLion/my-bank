@@ -1,17 +1,32 @@
-{{- range .Values.topics }}
+{{- $kafka := .Values.global.kafka -}}
+apiVersion: kafka.strimzi.io/v1
+kind: KafkaTopic
+metadata:
+  name: {{ $kafka.topic }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    strimzi.io/cluster: {{ $kafka.clusterName | quote }}
+    app.kubernetes.io/instance: {{ .Release.Name | quote }}
+spec:
+  topicName: {{ $kafka.topic | quote }}
+  partitions: {{ .Values.partitions }}
+  replicas: 1
+  config:
+    retention.ms: {{ .Values.retentionMs | int64 | quote }}
+    min.insync.replicas: 1
 ---
 apiVersion: kafka.strimzi.io/v1
 kind: KafkaTopic
 metadata:
-  name: {{ .name }}
-  namespace: {{ $.Release.Namespace }}
+  name: {{ $kafka.deadLetterTopic }}
+  namespace: {{ .Release.Namespace }}
   labels:
-    strimzi.io/cluster: {{ $.Values.clusterName | quote }}
+    strimzi.io/cluster: {{ $kafka.clusterName | quote }}
+    app.kubernetes.io/instance: {{ .Release.Name | quote }}
 spec:
-  topicName: {{ .name | quote }}
-  partitions: {{ .partitions }}
+  topicName: {{ $kafka.deadLetterTopic | quote }}
+  partitions: {{ .Values.partitions }}
   replicas: 1
   config:
-    retention.ms: {{ .retentionMs | int64 | quote }}
+    retention.ms: {{ .Values.retentionMs | int64 | quote }}
     min.insync.replicas: 1
-{{- end }}

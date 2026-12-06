@@ -1,5 +1,6 @@
 package ru.yandex.practicum.mybank.notifications.config;
 
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.kafka.core.KafkaTemplate;
@@ -14,8 +15,11 @@ import java.util.Map;
 public class NotificationKafkaConfiguration {
 
     @Bean
-    public DefaultErrorHandler notificationErrorHandler(KafkaTemplate<Object, Object> template) {
-        JsonDeadLetterPublishingRecoverer recoverer = new JsonDeadLetterPublishingRecoverer(template);
+    public DefaultErrorHandler notificationErrorHandler(
+            KafkaTemplate<Object, Object> template,
+            @Value("${notifications.dead-letter-topic}") String deadLetterTopic
+    ) {
+        JsonDeadLetterPublishingRecoverer recoverer = new JsonDeadLetterPublishingRecoverer(template, deadLetterTopic);
         recoverer.setFailIfSendResultIsError(true);
         recoverer.setWaitForSendResultTimeout(Duration.ofSeconds(10));
         DefaultErrorHandler errorHandler = new DefaultErrorHandler(recoverer, new FixedBackOff(1000L, 2L));

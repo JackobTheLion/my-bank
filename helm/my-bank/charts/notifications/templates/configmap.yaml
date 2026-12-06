@@ -6,7 +6,7 @@ data:
   application-kubernetes.yaml: |
     spring:
       kafka:
-        bootstrap-servers: bank-kafka-kafka-bootstrap:9092
+        bootstrap-servers: {{ include "my-bank.kafka.bootstrapServers" . | quote }}
         producer:
           acks: all
           key-serializer: org.apache.kafka.common.serialization.StringSerializer
@@ -26,4 +26,5 @@ data:
         listener:
           ack-mode: record
     notifications:
-      topic: bank.notifications
+      topic: {{ .Values.global.kafka.topic | quote }}
+      dead-letter-topic: {{ .Values.global.kafka.deadLetterTopic | quote }}
