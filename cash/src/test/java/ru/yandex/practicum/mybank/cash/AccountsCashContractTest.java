@@ -15,6 +15,8 @@ import ru.yandex.practicum.mybank.commons.dto.CashAction;
 import ru.yandex.practicum.mybank.commons.dto.CashOperationRequest;
 import ru.yandex.practicum.mybank.commons.dto.MoneyOperationResponse;
 
+import java.util.UUID;
+
 import static com.github.tomakehurst.wiremock.client.WireMock.*;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
@@ -50,14 +52,14 @@ class AccountsCashContractTest {
 
     @Test
     void depositsCashThroughTheAccountsContract() {
-        CashOperationRequest request = new CashOperationRequest(CashAction.DEPOSIT, 25);
+        CashOperationRequest request = new CashOperationRequest(UUID.fromString("a597a9e6-8842-4e18-84fc-a70412dac754"), CashAction.DEPOSIT, 25);
         MoneyOperationResponse response = cashOperations.applyCashOperation("ivanov", request);
         assertThat(response.balance()).isEqualTo(125L);
     }
 
     @Test
     void reportsInsufficientFundsFromTheAccountsContract() {
-        CashOperationRequest request = new CashOperationRequest(CashAction.WITHDRAW, 101);
+        CashOperationRequest request = new CashOperationRequest(UUID.fromString("da2ba2bf-749e-4023-b17e-0870784a191d"), CashAction.WITHDRAW, 101);
         assertThatExceptionOfType(OperationRejectedException.class)
                 .isThrownBy(() -> cashOperations.applyCashOperation("ivanov", request))
                 .satisfies(exception -> assertThat(exception.getStatus()).isEqualTo(HttpStatus.CONFLICT))

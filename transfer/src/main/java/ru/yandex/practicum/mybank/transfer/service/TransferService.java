@@ -7,4 +7,6 @@ import ru.yandex.practicum.mybank.commons.dto.TransferRequest;
 public interface TransferService {
 
     MoneyOperationResponse transfer(String senderLogin, TransferRequest request);
+
+    void recoverPending();
 }

@@ -17,6 +17,7 @@ public interface RecordedMoneyOperationMapper {
     NotificationEvent toEvent(RecordedMoneyOperation operation);
 
     @Mapping(target = "action", source = "eventType")
+    @Mapping(target = "operationId", source = "id")
     AccountsCashOperationRequest toCashRequest(RecordedMoneyOperation operation);
 
     default CashAction toCashAction(NotificationEventType eventType) {

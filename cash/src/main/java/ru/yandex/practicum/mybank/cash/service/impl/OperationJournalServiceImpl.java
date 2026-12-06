@@ -2,9 +2,11 @@ package ru.yandex.practicum.mybank.cash.service.impl;
 
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.PageRequest;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
+import ru.yandex.practicum.mybank.cash.exception.OperationRejectedException;
 import ru.yandex.practicum.mybank.cash.mapper.RecordedMoneyOperationMapper;
 import ru.yandex.practicum.mybank.cash.model.OperationStatus;
 import ru.yandex.practicum.mybank.cash.model.RecordedMoneyOperation;
@@ -28,8 +30,39 @@ public class OperationJournalServiceImpl implements OperationJournalService {
 
     @Override
     @Transactional(propagation = Propagation.REQUIRES_NEW)
-    public void register(RecordedMoneyOperation operation) {
-        repository.saveAndFlush(operation);
+    public RecordedMoneyOperation findOrRegister(RecordedMoneyOperation operation) {
+        repository.insertPendingIfAbsent(operation.getId(), operation.getLogin(), operation.getRecipientLogin(),
+                operation.getEventType().name(), operation.getAmount(), operation.getCreatedAt());
+        RecordedMoneyOperation recorded = repository.findById(operation.getId()).orElseThrow();
+        if (!recorded.matches(operation)) {
+            throw new OperationRejectedException(HttpStatus.UNPROCESSABLE_ENTITY,
+                    "Operation ID is already used with different parameters");
+        }
+        return recorded;
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<RecordedMoneyOperation> findPending() {
+        return repository.findDue(OperationStatus.PENDING, Instant.now(), PageRequest.of(0, BATCH_SIZE));
+    }
+
+    @Override
+    @Transactional
+    public void markApplied(UUID operationId, long balance) {
+        repository.markApplied(operationId, balance, Instant.now());
+    }
+
+    @Override
+    @Transactional
+    public void markRejected(UUID operationId, int status, String error) {
+        repository.markRejected(operationId, status, shorten(error));
+    }
+
+    @Override
+    @Transactional
+    public void postponePending(UUID operationId) {
+        repository.postponePending(operationId, Instant.now().plus(RETRY_DELAY));
     }
 
     @Override
@@ -48,7 +81,10 @@ public class OperationJournalServiceImpl implements OperationJournalService {
     @Override
     @Transactional
     public void postpone(UUID operationId, String error) {
-        String message = error.substring(0, Math.min(error.length(), 255));
-        repository.postpone(operationId, Instant.now().plus(RETRY_DELAY), message);
+        repository.postpone(operationId, Instant.now().plus(RETRY_DELAY), shorten(error));
+    }
+
+    private String shorten(String error) {
+        return error.substring(0, Math.min(error.length(), 255));
     }
 }

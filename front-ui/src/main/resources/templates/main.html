@@ -71,6 +71,8 @@
                     </div>
                     <div class="card-body gap-3">
                         <form method="post" th:action="@{/cash}" th:object="${cashForm}">
+                            <input type="hidden" name="operationId" th:value="${cashFormNewOperationId ?: cashForm.operationId}">
+                            <span class="text-danger" th:errors="*{operationId}"></span>
                             <div class="alert alert-danger" role="alert" th:each="error : ${#fields.globalErrors()}" th:text="${error}"></div>
                             <div class="form-group">
                                 <h6>
@@ -97,6 +99,8 @@
                     </div>
                     <div class="card-body gap-3">
                         <form method="post" th:action="@{/transfer}" th:object="${transferForm}">
+                            <input type="hidden" name="operationId" th:value="${transferFormNewOperationId ?: transferForm.operationId}">
+                            <span class="text-danger" th:errors="*{operationId}"></span>
                             <div class="alert alert-danger" role="alert" th:each="error : ${#fields.globalErrors()}" th:text="${error}"></div>
                             <div class="form-group">
                                 <h6>

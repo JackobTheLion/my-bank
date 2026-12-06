@@ -15,6 +15,7 @@ public interface RecordedMoneyOperationMapper {
     NotificationEvent toEvent(RecordedMoneyOperation operation);
 
     @Mapping(target = "senderLogin", source = "login")
+    @Mapping(target = "operationId", source = "id")
     AccountsTransferRequest toTransferRequest(RecordedMoneyOperation operation);
 
 }

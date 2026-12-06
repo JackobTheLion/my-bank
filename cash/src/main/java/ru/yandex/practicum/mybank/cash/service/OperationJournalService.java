@@ -7,7 +7,15 @@ import java.util.List;
 import java.util.UUID;
 
 public interface OperationJournalService {
-    void register(RecordedMoneyOperation operation);
+    RecordedMoneyOperation findOrRegister(RecordedMoneyOperation operation);
+
+    List<RecordedMoneyOperation> findPending();
+
+    void markApplied(UUID operationId, long balance);
+
+    void markRejected(UUID operationId, int status, String error);
+
+    void postponePending(UUID operationId);
 
     List<NotificationEvent> findBatch();
 

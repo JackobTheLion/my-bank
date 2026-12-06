@@ -10,6 +10,7 @@ request:
       - key: Authorization
         regex: 'Bearer [^\s]+'
   body:
+    operationId: 2a75cfc8-dae2-448b-b598-46f7b9be1e08
     senderLogin: ivanov
     recipientLogin: petrov
     amount: 101

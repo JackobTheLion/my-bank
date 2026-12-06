@@ -10,6 +10,7 @@ request:
       - key: Authorization
         regex: 'Bearer [^\s]+'
   body:
+    operationId: da2ba2bf-749e-4023-b17e-0870784a191d
     login: ivanov
     action: WITHDRAW
     amount: 101

@@ -7,6 +7,7 @@ import lombok.Setter;
 import ru.yandex.practicum.mybank.commons.event.NotificationEventType;
 
 import java.time.Instant;
+import java.util.Objects;
 import java.util.UUID;
 
 @Entity
@@ -17,7 +18,6 @@ import java.util.UUID;
 public class RecordedMoneyOperation {
 
     @Id
-    @GeneratedValue(strategy = GenerationType.UUID)
     private UUID id;
 
     @Column(nullable = false)
@@ -36,7 +36,6 @@ public class RecordedMoneyOperation {
     private Instant createdAt;
 
     @Enumerated(EnumType.STRING)
-
     @Column(nullable = false)
     private OperationStatus status;
 
@@ -51,14 +50,21 @@ public class RecordedMoneyOperation {
     @Column(nullable = false)
     private Instant nextAttemptAt;
 
-    public RecordedMoneyOperation(String login, String recipientLogin, NotificationEventType eventType, long amount) {
+    public RecordedMoneyOperation(UUID id, String login, String recipientLogin, NotificationEventType eventType, long amount) {
+        this.id = id;
         this.login = login;
         this.recipientLogin = recipientLogin;
         this.eventType = eventType;
         this.amount = amount;
         createdAt = Instant.now();
         nextAttemptAt = createdAt;
-        status = OperationStatus.APPLIED;
+        status = OperationStatus.PENDING;
     }
 
+    public boolean matches(RecordedMoneyOperation operation) {
+        return login.equals(operation.login)
+                && Objects.equals(recipientLogin, operation.recipientLogin)
+                && eventType == operation.eventType
+                && amount == operation.amount;
+    }
 }

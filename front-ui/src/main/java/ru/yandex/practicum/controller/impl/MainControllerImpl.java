@@ -18,6 +18,8 @@ import ru.yandex.practicum.mybank.commons.dto.TransferRequest;
 import ru.yandex.practicum.service.AccountsClient;
 import ru.yandex.practicum.service.MoneyOperationsClient;
 
+import java.util.UUID;
+
 
 @Controller
 @RequiredArgsConstructor
@@ -55,7 +57,8 @@ public class MainControllerImpl implements MainController {
             RedirectAttributes redirectAttributes
     ) {
         return submitForm(errors, model, redirectAttributes, "Операция выполнена", "cash.operation.rejected",
-                () -> moneyOperationsClient.applyCashOperation(new CashOperationRequest(operation.action(), operation.amount())));
+                () -> moneyOperationsClient.applyCashOperation(new CashOperationRequest(
+                        operation.operationId(), operation.action(), operation.amount())));
     }
 
     @Override
@@ -66,7 +69,8 @@ public class MainControllerImpl implements MainController {
             RedirectAttributes redirectAttributes
     ) {
         return submitForm(errors, model, redirectAttributes, "Перевод выполнен", "transfer.rejected",
-                () -> moneyOperationsClient.transfer(new TransferRequest(transfer.recipientLogin(), transfer.amount())));
+                () -> moneyOperationsClient.transfer(new TransferRequest(
+                        transfer.operationId(), transfer.recipientLogin(), transfer.amount())));
     }
 
     private String submitForm(
@@ -78,11 +82,17 @@ public class MainControllerImpl implements MainController {
             Runnable action
     ) {
         if (errors.hasErrors()) {
+            if (errors.hasFieldErrors("operationId")) {
+                model.addAttribute(errors.getObjectName() + "NewOperationId", UUID.randomUUID());
+            }
             return renderAccount(model);
         }
         try {
             action.run();
         } catch (ProfileUpdateRejectedException | MoneyOperationRejectedException exception) {
+            if (exception instanceof MoneyOperationRejectedException rejection && !rejection.isRetryWithSameId()) {
+                model.addAttribute(errors.getObjectName() + "NewOperationId", UUID.randomUUID());
+            }
             errors.reject(rejectionCode, exception.getMessage());
             return renderAccount(model);
         }
@@ -96,10 +106,10 @@ public class MainControllerImpl implements MainController {
             model.addAttribute("profileForm", new AccountProfileForm(account.name(), account.birthDate()));
         }
         if (!model.containsAttribute("cashForm")) {
-            model.addAttribute("cashForm", new CashOperationForm(null, null));
+            model.addAttribute("cashForm", new CashOperationForm(UUID.randomUUID(), null, null));
         }
         if (!model.containsAttribute("transferForm")) {
-            model.addAttribute("transferForm", new TransferForm(null, null));
+            model.addAttribute("transferForm", new TransferForm(UUID.randomUUID(), null, null));
         }
         model.addAttribute("sum", account.balance());
         model.addAttribute("accounts", accountsClient.listRecipients());

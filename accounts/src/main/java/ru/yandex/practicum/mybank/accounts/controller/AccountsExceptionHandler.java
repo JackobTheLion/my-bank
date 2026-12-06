@@ -4,10 +4,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
-import ru.yandex.practicum.mybank.accounts.exception.AccountConflictException;
-import ru.yandex.practicum.mybank.accounts.exception.AccountNotFoundException;
-import ru.yandex.practicum.mybank.accounts.exception.InvalidAccountAgeException;
-import ru.yandex.practicum.mybank.accounts.exception.InvalidAccountOperationException;
+import ru.yandex.practicum.mybank.accounts.exception.*;
 
 @RestControllerAdvice
 public class AccountsExceptionHandler {
@@ -27,4 +24,8 @@ public class AccountsExceptionHandler {
         return ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, exception.getMessage());
     }
 
+    @ExceptionHandler(OperationIdConflictException.class)
+    public ProblemDetail handleOperationIdConflict(OperationIdConflictException exception) {
+        return ProblemDetail.forStatusAndDetail(HttpStatus.UNPROCESSABLE_ENTITY, exception.getMessage());
+    }
 }

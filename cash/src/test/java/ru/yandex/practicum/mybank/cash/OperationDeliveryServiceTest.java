@@ -3,6 +3,7 @@ package ru.yandex.practicum.mybank.cash;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.kafka.support.SendResult;
@@ -10,9 +11,19 @@ import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.context.jdbc.Sql;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
+import org.springframework.web.client.ResourceAccessException;
+import ru.yandex.practicum.mybank.cash.exception.OperationRejectedException;
+import ru.yandex.practicum.mybank.cash.exception.OperationUnavailableException;
+import ru.yandex.practicum.mybank.cash.model.OperationStatus;
 import ru.yandex.practicum.mybank.cash.model.RecordedMoneyOperation;
 import ru.yandex.practicum.mybank.cash.repository.RecordedMoneyOperationRepository;
+import ru.yandex.practicum.mybank.cash.service.AccountsOperationClient;
+import ru.yandex.practicum.mybank.cash.service.CashOperationService;
 import ru.yandex.practicum.mybank.cash.service.OperationDeliveryService;
+import ru.yandex.practicum.mybank.cash.service.OperationRecoveryJob;
+import ru.yandex.practicum.mybank.commons.dto.CashAction;
+import ru.yandex.practicum.mybank.commons.dto.CashOperationRequest;
+import ru.yandex.practicum.mybank.commons.dto.MoneyOperationResponse;
 import ru.yandex.practicum.mybank.commons.event.NotificationEvent;
 import ru.yandex.practicum.mybank.commons.event.NotificationEventType;
 
@@ -20,9 +31,11 @@ import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.UUID;
 import java.util.concurrent.*;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
@@ -44,6 +57,12 @@ class OperationDeliveryServiceTest {
     private OperationDeliveryService service;
     @Autowired
     private JdbcTemplate jdbc;
+    @Autowired
+    private CashOperationService operations;
+    @Autowired
+    private OperationRecoveryJob recovery;
+    @MockitoBean
+    private AccountsOperationClient accounts;
     @MockitoBean
     private KafkaTemplate<String, NotificationEvent> template;
     @MockitoBean
@@ -125,12 +144,54 @@ class OperationDeliveryServiceTest {
         assertThat(reload(notification).getErrorMessage()).isNull();
     }
 
+    @Test
+    void recoversAnOperationAfterLosingTheAccountsResponse() {
+        UUID id = UUID.randomUUID();
+        CashOperationRequest request = new CashOperationRequest(id, CashAction.DEPOSIT, 10);
+        MoneyOperationResponse confirmed = new MoneyOperationResponse(100L);
+        when(accounts.execute(any(RecordedMoneyOperation.class))).thenAnswer(invocation -> {
+            RecordedMoneyOperation operation = invocation.getArgument(0);
+            assertThat(operation.getId()).isEqualTo(id);
+            assertThat(TransactionSynchronizationManager.isActualTransactionActive()).isFalse();
+            assertThat(reload(operation).getStatus()).isEqualTo(OperationStatus.PENDING);
+            throw new ResourceAccessException("Accounts response lost");
+        }).thenAnswer(invocation -> {
+            RecordedMoneyOperation operation = invocation.getArgument(0);
+            assertThat(operation.getId()).isEqualTo(id);
+            assertThat(TransactionSynchronizationManager.isActualTransactionActive()).isFalse();
+            return confirmed;
+        });
+        acknowledgeMessages();
+
+        assertThatExceptionOfType(OperationUnavailableException.class)
+                .isThrownBy(() -> operations.applyCashOperation("ivanov", request));
+        service.deliverBatch();
+        verifyNoInteractions(template);
+        RecordedMoneyOperation pending = repository.findById(id).orElseThrow();
+        assertThat(pending.getStatus()).isEqualTo(OperationStatus.PENDING);
+        assertThat(pending.getNextAttemptAt()).isAfter(Instant.now());
+
+        makeDue(pending);
+        recovery.recoverBatch();
+
+        assertThat(reload(pending).getStatus()).isEqualTo(OperationStatus.SENT);
+        verify(template).sendDefault(id.toString(), new NotificationEvent(
+                id, NotificationEventType.CASH_DEPOSITED, pending.getCreatedAt(), "ivanov"));
+        assertThat(operations.applyCashOperation("ivanov", request)).isEqualTo(confirmed);
+        CashOperationRequest changed = new CashOperationRequest(id, CashAction.DEPOSIT, 11);
+        assertThatExceptionOfType(OperationRejectedException.class)
+                .isThrownBy(() -> operations.applyCashOperation("ivanov", changed))
+                .satisfies(exception -> assertThat(exception.getStatus()).isEqualTo(HttpStatus.UNPROCESSABLE_ENTITY));
+        verify(accounts, times(2)).execute(any(RecordedMoneyOperation.class));
+    }
+
     private RecordedMoneyOperation pendingNotification(String login, Instant createdAt) {
         return repository.saveAndFlush(notification(login, createdAt));
     }
 
     private RecordedMoneyOperation notification(String login, Instant createdAt) {
-        RecordedMoneyOperation operation = new RecordedMoneyOperation(login, null, NotificationEventType.CASH_DEPOSITED, 10);
+        RecordedMoneyOperation operation = new RecordedMoneyOperation(UUID.randomUUID(), login, null, NotificationEventType.CASH_DEPOSITED, 10);
+        operation.setStatus(OperationStatus.APPLIED);
         operation.setCreatedAt(createdAt);
         operation.setNextAttemptAt(createdAt);
         operation.setBalance(100L);

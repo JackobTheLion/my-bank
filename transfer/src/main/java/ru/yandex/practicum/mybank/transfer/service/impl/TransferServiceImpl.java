@@ -26,10 +26,42 @@ public class TransferServiceImpl implements TransferService {
     @Override
     public MoneyOperationResponse transfer(String senderLogin, TransferRequest request) {
         NotificationEventType eventType = NotificationEventType.TRANSFER_SENT;
-        RecordedMoneyOperation operation = new RecordedMoneyOperation(senderLogin, request.recipientLogin(), eventType, request.amount());
-        MoneyOperationResponse response = execute(operation);
-        operation.setBalance(response.balance());
-        journal.register(operation);
+        RecordedMoneyOperation operation = new RecordedMoneyOperation(request.operationId(), senderLogin, request.recipientLogin(), eventType, request.amount());
+        return process(journal.findOrRegister(operation));
+    }
+
+    @Override
+    public void recoverPending() {
+        for (RecordedMoneyOperation operation : journal.findPending()) {
+            try {
+                applyPending(operation);
+            } catch (OperationRejectedException | OperationUnavailableException exception) {
+                // Журнал уже хранит отказ или время следующей попытки.
+            }
+        }
+    }
+
+    private MoneyOperationResponse process(RecordedMoneyOperation operation) {
+        return switch (operation.getStatus()) {
+            case PENDING -> applyPending(operation);
+            case APPLIED, SENT -> new MoneyOperationResponse(operation.getBalance());
+            case REJECTED -> throw new OperationRejectedException(
+                    HttpStatus.valueOf(operation.getErrorStatus()), operation.getErrorMessage());
+        };
+    }
+
+    private MoneyOperationResponse applyPending(RecordedMoneyOperation operation) {
+        MoneyOperationResponse response;
+        try {
+            response = execute(operation);
+        } catch (OperationRejectedException exception) {
+            journal.markRejected(operation.getId(), exception.getStatus().value(), exception.getMessage());
+            throw exception;
+        } catch (OperationUnavailableException exception) {
+            journal.postponePending(operation.getId());
+            throw exception;
+        }
+        journal.markApplied(operation.getId(), response.balance());
         return response;
     }
 
@@ -42,7 +74,7 @@ public class TransferServiceImpl implements TransferService {
             return response;
         } catch (RestClientResponseException exception) {
             int status = exception.getStatusCode().value();
-            if (status == 400 || status == 404 || status == 409) {
+            if (status == 400 || status == 404 || status == 409 || status == 422) {
                 throw new OperationRejectedException(HttpStatus.valueOf(status), detail(exception));
             }
             throw new OperationUnavailableException();
@@ -64,6 +96,7 @@ public class TransferServiceImpl implements TransferService {
             case BAD_REQUEST -> "Invalid money operation";
             case NOT_FOUND -> "Account not found";
             case CONFLICT -> "Insufficient funds";
+            case UNPROCESSABLE_ENTITY -> "Operation ID is already used with different parameters";
             default -> throw new IllegalStateException("Unexpected rejection status");
         };
     }
