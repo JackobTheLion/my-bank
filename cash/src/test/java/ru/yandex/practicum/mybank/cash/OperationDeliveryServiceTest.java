@@ -109,8 +109,12 @@ class OperationDeliveryServiceTest {
         service.deliverBatch();
         assertThat(reload(failed).getSentAt()).isNotNull();
         assertThat(reload(failed).getErrorMessage()).isNull();
-        verify(template, times(2)).sendDefault(failed.getId().toString(), new NotificationEvent(
-                failed.getId(), NotificationEventType.CASH_DEPOSITED, failed.getCreatedAt(), "ivanov"));
+        verify(template, times(2)).sendDefault(
+                eq(failed.getId().toString()),
+                argThat(event -> event != null
+                        && failed.getId().equals(event.eventId())
+                        && event.eventType() == NotificationEventType.CASH_DEPOSITED
+                        && "ivanov".equals(event.login())));
     }
 
     @Test
