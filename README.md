@@ -47,8 +47,9 @@ minikube start -p my-bank --driver=docker --kubernetes-version=v1.37.0 --cpus=4 
 | `helm/my-bank-infra` | Сабчарты PostgreSQL, Keycloak, Kafka и общий Secret `bank-credentials` |
 | `helm/my-bank`       | Сабчарты Front UI, Gateway, Accounts, Cash, Transfer и Notifications   |
 
-Скрипт передаёт обоим чартам общие настройки из `helm/values-shared.yaml`. Из имени Kafka-кластера строится
-внутренний адрес брокера. Основной топик задан в `global.kafka.topic`, а DLT — в `global.kafka.deadLetterTopic`.
+Скрипт передаёт обоим чартам общие настройки из `helm/values-shared.yaml`. Внутренний адрес Kafka задан в
+`global.kafka.bootstrapServers`. Если меняете имя Kafka-кластера, обновите и этот адрес.
+Основной топик задан в `global.kafka.topic`, а DLT — в `global.kafka.deadLetterTopic`.
 Инфраструктурный чарт создаёт оба топика, а Notifications использует те же имена. Группа потребителей Notifications
 остаётся
 `notifications`, поэтому при обновлении сервиса он продолжает читать с сохранённой позиции в том же кластере и топике.

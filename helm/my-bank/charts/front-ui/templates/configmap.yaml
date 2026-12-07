@@ -10,7 +10,7 @@ data:
           client:
             provider:
               keycloak:
-                issuer-uri: {{ include "my-bank.keycloak.issuer" . | quote }}
+                issuer-uri: {{ printf "%s/realms/my-bank" (trimSuffix "/" .Values.global.keycloakPublicUrl) | quote }}
                 token-uri: {{ printf "%s/realms/my-bank/protocol/openid-connect/token" (trimSuffix "/" .Values.global.keycloakUrl) | quote }}
                 jwk-set-uri: {{ printf "%s/realms/my-bank/protocol/openid-connect/certs" (trimSuffix "/" .Values.global.keycloakUrl) | quote }}
                 user-info-uri: {{ printf "%s/realms/my-bank/protocol/openid-connect/userinfo" (trimSuffix "/" .Values.global.keycloakUrl) | quote }}

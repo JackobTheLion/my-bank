@@ -9,3 +9,7 @@ global:
   imageTag: dev
   imagePullPolicy: Never
   javaToolOptions: -XX:MaxRAMPercentage=65 -XX:InitialRAMPercentage=20
+  kafka:
+    bootstrapServers: bank-kafka-kafka-bootstrap:9092
+    topic: bank.notifications
+    deadLetterTopic: bank.notifications.dlt

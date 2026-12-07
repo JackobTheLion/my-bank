@@ -4,6 +4,7 @@ global:
   keycloakUrl: http://keycloak:8180
   kafka:
     clusterName: bank-kafka
+    bootstrapServers: bank-kafka-kafka-bootstrap:9092
     version: "4.3.2"
     topic: bank.notifications
     deadLetterTopic: bank.notifications.dlt

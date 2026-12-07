@@ -76,7 +76,7 @@ spec:
                 | /opt/kafka/bin/kafka-console-producer.sh --bootstrap-server "$BOOTSTRAP_SERVERS" --topic "$TOPIC" --sync
           env:
             - name: BOOTSTRAP_SERVERS
-              value: {{ include "my-bank.kafka.bootstrapServers" . | quote }}
+              value: {{ .Values.global.kafka.bootstrapServers | quote }}
             - name: TOPIC
               value: {{ .Values.global.kafka.topic | quote }}
             - name: DEAD_LETTER_TOPIC

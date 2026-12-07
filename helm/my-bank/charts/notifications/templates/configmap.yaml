@@ -6,7 +6,7 @@ data:
   application-kubernetes.yaml: |
     spring:
       kafka:
-        bootstrap-servers: {{ include "my-bank.kafka.bootstrapServers" . | quote }}
+        bootstrap-servers: {{ .Values.global.kafka.bootstrapServers | quote }}
         producer:
           acks: all
           key-serializer: org.apache.kafka.common.serialization.StringSerializer

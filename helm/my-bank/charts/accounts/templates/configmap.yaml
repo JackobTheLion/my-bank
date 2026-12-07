@@ -11,10 +11,10 @@ data:
         oauth2:
           resourceserver:
             jwt:
-              issuer-uri: {{ include "my-bank.keycloak.issuer" . | quote }}
+              issuer-uri: {{ printf "%s/realms/my-bank" (trimSuffix "/" .Values.global.keycloakPublicUrl) | quote }}
               jwk-set-uri: {{ printf "%s/realms/my-bank/protocol/openid-connect/certs" (trimSuffix "/" .Values.global.keycloakUrl) | quote }}
       kafka:
-        bootstrap-servers: {{ include "my-bank.kafka.bootstrapServers" . | quote }}
+        bootstrap-servers: {{ .Values.global.kafka.bootstrapServers | quote }}
         template:
           default-topic: {{ .Values.global.kafka.topic | quote }}
         producer:
