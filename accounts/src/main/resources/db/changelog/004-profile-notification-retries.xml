@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog logicalFilePath="db/changelog/005-profile-notification-retries.xml"
+                   xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+                                       http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.31.xsd">
+    <changeSet id="005-profile-notification-retries" author="my-bank">
+        <addColumn schemaName="${accountsSchema}" tableName="profile_notification">
+            <column name="next_attempt_at" type="TIMESTAMP WITH TIME ZONE"/>
+            <column name="delivery_token" type="UUID"/>
+            <column name="last_error" type="VARCHAR(1000)"/>
+        </addColumn>
+        <update schemaName="${accountsSchema}" tableName="profile_notification">
+            <column name="next_attempt_at" valueComputed="created_at"/>
+        </update>
+        <addNotNullConstraint schemaName="${accountsSchema}" tableName="profile_notification"
+                              columnName="next_attempt_at" columnDataType="TIMESTAMP WITH TIME ZONE"/>
+        <createIndex schemaName="${accountsSchema}" tableName="profile_notification"
+                     indexName="idx_profile_notification_due">
+            <column name="sent_at"/>
+            <column name="next_attempt_at"/>
+            <column name="created_at"/>
+            <column name="id"/>
+        </createIndex>
+    </changeSet>
+</databaseChangeLog>

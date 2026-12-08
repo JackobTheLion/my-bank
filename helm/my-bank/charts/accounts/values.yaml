@@ -1,0 +1,18 @@
+image: my-bank/accounts
+port: 8082
+databaseSchema: accounts
+resources:
+  requests:
+    cpu: 100m
+    memory: 256Mi
+  limits:
+    memory: 768Mi
+global:
+  imageTag: dev
+  imagePullPolicy: Never
+  javaToolOptions: -XX:MaxRAMPercentage=65 -XX:InitialRAMPercentage=20
+  keycloakPublicUrl: http://keycloak.localhost:18180
+  keycloakUrl: http://keycloak:8180
+  kafka:
+    bootstrapServers: bank-kafka-kafka-bootstrap:9092
+    topic: bank.notifications

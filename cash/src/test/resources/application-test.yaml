@@ -1,4 +1,21 @@
 spring:
-  cloud:
-    consul:
-      enabled: false
+  datasource:
+    url: jdbc:h2:mem:cash;MODE=PostgreSQL;INIT=CREATE SCHEMA IF NOT EXISTS cash
+    username: sa
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+    properties:
+      hibernate:
+        default_schema: cash
+  liquibase:
+    change-log: classpath:/db/cash/changelog.xml
+    default-schema: cash
+    liquibase-schema: cash
+    parameters:
+      operationSchema: cash
+operations:
+  database:
+    schema: cash
+  scheduling-enabled: false

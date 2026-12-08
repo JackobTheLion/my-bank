@@ -27,12 +27,16 @@ public class ProfileNotification {
 
     private Instant sentAt;
 
+    @Column(nullable = false)
+    private Instant nextAttemptAt;
+
+    @Column(length = 1000)
+    private String lastError;
+
     public ProfileNotification(String login, Instant createdAt) {
         this.login = login;
         this.createdAt = createdAt;
+        this.nextAttemptAt = createdAt;
     }
 
-    public void markSent(Instant sentAt) {
-        this.sentAt = sentAt;
-    }
 }

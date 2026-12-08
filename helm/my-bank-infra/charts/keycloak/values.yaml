@@ -1,0 +1,13 @@
+image: quay.io/keycloak/keycloak:26.8.2
+nodePort: 30081
+resources:
+  requests:
+    cpu: 200m
+    memory: 256Mi
+  limits:
+    memory: 768Mi
+global:
+  credentials:
+    frontUiClientSecret: front-ui-local
+    cashClientSecret: cash-accounts-local
+    transferClientSecret: transfer-accounts-local

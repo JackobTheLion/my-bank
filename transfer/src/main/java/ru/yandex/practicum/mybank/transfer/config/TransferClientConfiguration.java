@@ -1,7 +1,7 @@
 package ru.yandex.practicum.mybank.transfer.config;
 
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.web.client.RestClientBuilderConfigurer;
-import org.springframework.cloud.client.loadbalancer.LoadBalanced;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.client.JdkClientHttpRequestFactory;
@@ -23,11 +23,11 @@ import static org.springframework.security.oauth2.client.web.client.RequestAttri
 public class TransferClientConfiguration {
 
     @Bean
-    @LoadBalanced
-    public RestClient.Builder transferClientBuilder(
+    public RestClient transferClient(
             RestClientBuilderConfigurer configurer,
             ClientRegistrationRepository registrations,
-            OAuth2AuthorizedClientService authorizedClients
+            OAuth2AuthorizedClientService authorizedClients,
+            @Value("${accounts.base-url}") String accountsBaseUrl
     ) {
         AuthorizedClientServiceOAuth2AuthorizedClientManager manager =
                 new AuthorizedClientServiceOAuth2AuthorizedClientManager(registrations, authorizedClients);
@@ -45,15 +45,12 @@ public class TransferClientConfiguration {
         requestFactory.setReadTimeout(Duration.ofSeconds(5));
 
         return configurer.configure(RestClient.builder())
+                .baseUrl(accountsBaseUrl)
                 .requestFactory(requestFactory)
                 .requestInterceptor(authorization)
                 .defaultRequest(request -> request
                         .attributes(clientRegistrationId("transfer"))
-                        .attributes(principal("transfer")));
-    }
-
-    @Bean
-    public RestClient transferClient(@LoadBalanced RestClient.Builder builder) {
-        return builder.build();
+                        .attributes(principal("transfer")))
+                .build();
     }
 }

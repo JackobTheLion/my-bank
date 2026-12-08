@@ -1,8 +1,13 @@
 package ru.yandex.practicum.exception;
 
-public class MoneyOperationRejectedException extends RuntimeException {
+import lombok.Getter;
 
-    public MoneyOperationRejectedException(String message, Throwable cause) {
+@Getter
+public class MoneyOperationRejectedException extends RuntimeException {
+    private final boolean retryWithSameId;
+
+    public MoneyOperationRejectedException(String message, Throwable cause, boolean retryWithSameId) {
         super(message, cause);
+        this.retryWithSameId = retryWithSameId;
     }
 }

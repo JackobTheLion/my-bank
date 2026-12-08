@@ -10,6 +10,7 @@ request:
       - key: Authorization
         regex: 'Bearer [^\s]+'
   body:
+    operationId: a597a9e6-8842-4e18-84fc-a70412dac754
     login: ivanov
     action: DEPOSIT
     amount: 25

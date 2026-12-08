@@ -31,16 +31,31 @@ public class Account {
     private long balance;
 
     public void deposit(long amount) {
-        if (amount > Long.MAX_VALUE - balance) {
-            throw new InvalidAccountOperationException("Balance limit exceeded");
-        }
+        checkDeposit(amount);
         balance += amount;
     }
 
     public void withdraw(long amount) {
+        checkWithdrawal(amount);
+        balance -= amount;
+    }
+
+    public void transferTo(Account recipient, long amount) {
+        checkWithdrawal(amount);
+        recipient.checkDeposit(amount);
+        balance -= amount;
+        recipient.balance += amount;
+    }
+
+    private void checkDeposit(long amount) {
+        if (amount > Long.MAX_VALUE - balance) {
+            throw new InvalidAccountOperationException("Balance limit exceeded");
+        }
+    }
+
+    private void checkWithdrawal(long amount) {
         if (amount > balance) {
             throw new AccountConflictException("Insufficient funds");
         }
-        balance -= amount;
     }
 }

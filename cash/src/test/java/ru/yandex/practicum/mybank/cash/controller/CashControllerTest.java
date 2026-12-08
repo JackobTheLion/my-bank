@@ -14,11 +14,13 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import ru.yandex.practicum.mybank.cash.config.CashSecurityConfiguration;
 import ru.yandex.practicum.mybank.cash.controller.impl.CashControllerImpl;
-import ru.yandex.practicum.mybank.cash.exception.CashOperationException;
+import ru.yandex.practicum.mybank.cash.exception.OperationRejectedException;
 import ru.yandex.practicum.mybank.cash.service.CashOperationService;
 import ru.yandex.practicum.mybank.commons.dto.CashAction;
 import ru.yandex.practicum.mybank.commons.dto.CashOperationRequest;
 import ru.yandex.practicum.mybank.commons.dto.MoneyOperationResponse;
+
+import java.util.UUID;
 
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -27,8 +29,10 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 @WebMvcTest(controllers = CashControllerImpl.class, properties = "spring.config.location=classpath:/application-test.yaml")
-@Import(CashSecurityConfiguration.class)
+@Import({CashSecurityConfiguration.class, OperationExceptionHandler.class})
 class CashControllerTest {
+
+    private static final UUID OPERATION_ID = UUID.fromString("74371430-5b58-4fe9-94c6-73a384514424");
 
     @Autowired
     private MockMvc mvc;
@@ -42,12 +46,12 @@ class CashControllerTest {
     @Test
     void usesLoginFromTokenEvenWhenRequestContainsAnotherLogin() throws Exception {
         stubToken("cash:write", "ivanov");
-        CashOperationRequest request = new CashOperationRequest(CashAction.DEPOSIT, 100);
+        CashOperationRequest request = new CashOperationRequest(OPERATION_ID, CashAction.DEPOSIT, 100);
         when(cashOperationService.applyCashOperation("ivanov", request)).thenReturn(new MoneyOperationResponse(1_100L));
 
         submit("""
-                {"action":"DEPOSIT","amount":100,"login":"petrov"}
-                """)
+                {"operationId":"%s","action":"DEPOSIT","amount":100,"login":"petrov"}
+                """.formatted(OPERATION_ID))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.balance").value(1_100));
     }
@@ -57,8 +61,8 @@ class CashControllerTest {
         stubToken("accounts:read", "ivanov");
 
         submit("""
-                {"action":"DEPOSIT","amount":100}
-                """).andExpect(status().isForbidden());
+                {"operationId":"%s","action":"DEPOSIT","amount":100}
+                """.formatted(OPERATION_ID)).andExpect(status().isForbidden());
         verifyNoInteractions(cashOperationService);
     }
 
@@ -67,8 +71,8 @@ class CashControllerTest {
         stubToken("cash:write", " ");
 
         submit("""
-                {"action":"DEPOSIT","amount":100}
-                """).andExpect(status().isForbidden());
+                {"operationId":"%s","action":"DEPOSIT","amount":100}
+                """.formatted(OPERATION_ID)).andExpect(status().isForbidden());
         verifyNoInteractions(cashOperationService);
     }
 
@@ -77,23 +81,33 @@ class CashControllerTest {
         stubToken("cash:write", "ivanov");
 
         submit("""
-                {"action":"WITHDRAW","amount":0}
-                """).andExpect(status().isBadRequest());
+                {"operationId":"%s","action":"WITHDRAW","amount":0}
+                """.formatted(OPERATION_ID)).andExpect(status().isBadRequest());
         verifyNoInteractions(cashOperationService);
     }
 
     @Test
     void exposesAnInsufficientBalanceAsAConflict() throws Exception {
         stubToken("cash:write", "ivanov");
-        CashOperationRequest request = new CashOperationRequest(CashAction.WITHDRAW, 100);
+        CashOperationRequest request = new CashOperationRequest(OPERATION_ID, CashAction.WITHDRAW, 100);
         when(cashOperationService.applyCashOperation("ivanov", request))
-                .thenThrow(new CashOperationException(HttpStatus.CONFLICT, "Insufficient funds", null));
+                .thenThrow(new OperationRejectedException(HttpStatus.CONFLICT, "Insufficient funds"));
 
         submit("""
-                {"action":"WITHDRAW","amount":100}
-                """)
+                {"operationId":"%s","action":"WITHDRAW","amount":100}
+                """.formatted(OPERATION_ID))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.detail").value("Insufficient funds"));
+    }
+
+    @Test
+    void requiresAnOperationId() throws Exception {
+        stubToken("cash:write", "ivanov");
+
+        submit("""
+                {"action":"DEPOSIT","amount":100}
+                """).andExpect(status().isBadRequest());
+        verifyNoInteractions(cashOperationService);
     }
 
     private ResultActions submit(String body) throws Exception {

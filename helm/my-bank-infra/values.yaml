@@ -1,0 +1,12 @@
+kafka:
+  enabled: true
+keycloak:
+  enabled: true
+global:
+  credentials:
+    databaseUsername: postgres
+    databasePassword: postgres-local
+    keycloakAdminPassword: keycloak-admin-local
+    frontUiClientSecret: front-ui-local
+    cashClientSecret: cash-accounts-local
+    transferClientSecret: transfer-accounts-local

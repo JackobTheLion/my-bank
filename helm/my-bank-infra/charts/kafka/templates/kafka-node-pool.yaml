@@ -1,0 +1,20 @@
+apiVersion: kafka.strimzi.io/v1
+kind: KafkaNodePool
+metadata:
+  name: dual-role
+  namespace: {{ .Release.Namespace }}
+  labels:
+    strimzi.io/cluster: {{ .Values.global.kafka.clusterName | quote }}
+spec:
+  replicas: 1
+  roles:
+    - broker
+    - controller
+  storage:
+    type: persistent-claim
+    size: {{ .Values.storage.size | quote }}
+    deleteClaim: false
+  resources:
+    {{- toYaml .Values.resources | nindent 4 }}
+  jvmOptions:
+    {{- toYaml .Values.jvmOptions | nindent 4 }}

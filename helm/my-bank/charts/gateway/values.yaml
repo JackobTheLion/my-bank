@@ -1,0 +1,12 @@
+image: my-bank/gateway
+port: 8081
+resources:
+  requests:
+    cpu: 100m
+    memory: 256Mi
+  limits:
+    memory: 768Mi
+global:
+  imageTag: dev
+  imagePullPolicy: Never
+  javaToolOptions: -XX:MaxRAMPercentage=65 -XX:InitialRAMPercentage=20

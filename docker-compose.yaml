@@ -1,36 +1,4 @@
 services:
-  consul:
-    image: hashicorp/consul:1.22.5
-    command:
-      - agent
-      - -server
-      - -bootstrap-expect=1
-      - -node=consul
-      - -client=0.0.0.0
-      - -ui
-      - -data-dir=/consul/data
-    ports:
-      - "127.0.0.1:8500:8500"
-    volumes:
-      - consul-data:/consul/data
-    healthcheck:
-      test: ["CMD", "consul", "operator", "raft", "list-peers"]
-      interval: 2s
-      timeout: 3s
-      retries: 15
-
-  consul-init:
-    image: hashicorp/consul:1.22.5
-    depends_on:
-      consul:
-        condition: service_healthy
-    environment:
-      CONSUL_HTTP_ADDR: http://consul:8500
-    volumes:
-      - ./consul:/consul/kv:ro
-    working_dir: /consul/kv
-    entrypoint: ["/bin/sh", "./init-kv.sh"]
-
   postgres:
     image: postgres:17
     environment:
@@ -40,10 +8,7 @@ services:
       PGPASSWORD: ${POSTGRES_PASSWORD:-postgres-local}
       ACCOUNTS_DATABASE_SCHEMA: ${ACCOUNTS_DATABASE_SCHEMA:-accounts}
       CASH_DATABASE_SCHEMA: ${CASH_DATABASE_SCHEMA:-cash}
-      FRONT_UI_DATABASE_SCHEMA: ${FRONT_UI_DATABASE_SCHEMA:-front_ui}
-      GATEWAY_DATABASE_SCHEMA: ${GATEWAY_DATABASE_SCHEMA:-gateway}
       KEYCLOAK_DB_SCHEMA: ${KEYCLOAK_DB_SCHEMA:-keycloak}
-      NOTIFICATIONS_DATABASE_SCHEMA: ${NOTIFICATIONS_DATABASE_SCHEMA:-notifications}
       TRANSFER_DATABASE_SCHEMA: ${TRANSFER_DATABASE_SCHEMA:-transfer}
     volumes:
       - postgres-data:/var/lib/postgresql/data
@@ -94,41 +59,28 @@ services:
     build:
       context: .
       dockerfile: notifications/Dockerfile
-    depends_on:
-      consul-init:
-        condition: service_completed_successfully
-      keycloak:
-        condition: service_healthy
     environment:
-      CONSUL_HOST: ${CONSUL_HOST:-consul}
-      CONSUL_PORT: ${CONSUL_PORT:-8500}
-      SPRING_CLOUD_CONSUL_DISCOVERY_HOSTNAME: notifications
-      SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_ISSUER_URI: ${KEYCLOAK_ISSUER_URI:-${KEYCLOAK_PUBLIC_URL:-http://keycloak.localhost:8180}/realms/my-bank}
-      SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_JWK_SET_URI: ${KEYCLOAK_JWK_SET_URI:-http://keycloak:8180/realms/my-bank/protocol/openid-connect/certs}
+      KAFKA_BOOTSTRAP_SERVERS: ${KAFKA_BOOTSTRAP_SERVERS:-host.docker.internal:9092}
+      NOTIFICATIONS_TOPIC: ${NOTIFICATIONS_TOPIC:-bank.notifications}
+      NOTIFICATIONS_DLT_TOPIC: ${NOTIFICATIONS_DLT_TOPIC:-bank.notifications.dlt}
+      NOTIFICATIONS_GROUP_ID: ${NOTIFICATIONS_GROUP_ID:-notifications}
 
   accounts:
     build:
       context: .
       dockerfile: accounts/Dockerfile
     depends_on:
-      consul-init:
-        condition: service_completed_successfully
       postgres:
         condition: service_healthy
-      notifications:
-        condition: service_started
     environment:
-      CONSUL_HOST: ${CONSUL_HOST:-consul}
-      CONSUL_PORT: ${CONSUL_PORT:-8500}
-      SPRING_CLOUD_CONSUL_DISCOVERY_HOSTNAME: accounts
       SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/my_bank
       SPRING_DATASOURCE_USERNAME: ${POSTGRES_USER:-postgres}
       SPRING_DATASOURCE_PASSWORD: ${POSTGRES_PASSWORD:-postgres-local}
       ACCOUNTS_DATABASE_SCHEMA: ${ACCOUNTS_DATABASE_SCHEMA:-accounts}
       SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_ISSUER_URI: ${KEYCLOAK_ISSUER_URI:-${KEYCLOAK_PUBLIC_URL:-http://keycloak.localhost:8180}/realms/my-bank}
       SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_JWK_SET_URI: ${KEYCLOAK_JWK_SET_URI:-http://keycloak:8180/realms/my-bank/protocol/openid-connect/certs}
-      KEYCLOAK_TOKEN_URI:
-      ACCOUNTS_NOTIFICATION_CLIENT_SECRET: accounts-notifications-local
+      KAFKA_BOOTSTRAP_SERVERS: ${KAFKA_BOOTSTRAP_SERVERS:-host.docker.internal:9092}
+      NOTIFICATIONS_TOPIC: ${NOTIFICATIONS_TOPIC:-bank.notifications}
     ports:
       - "8082:8082"
 
@@ -137,16 +89,19 @@ services:
       context: .
       dockerfile: cash/Dockerfile
     depends_on:
-      consul-init:
-        condition: service_completed_successfully
       keycloak:
+        condition: service_healthy
+      postgres:
         condition: service_healthy
       accounts:
         condition: service_started
     environment:
-      CONSUL_HOST: ${CONSUL_HOST:-consul}
-      CONSUL_PORT: ${CONSUL_PORT:-8500}
-      SPRING_CLOUD_CONSUL_DISCOVERY_HOSTNAME: cash
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/my_bank
+      SPRING_DATASOURCE_USERNAME: ${POSTGRES_USER:-postgres}
+      SPRING_DATASOURCE_PASSWORD: ${POSTGRES_PASSWORD:-postgres-local}
+      CASH_DATABASE_SCHEMA: ${CASH_DATABASE_SCHEMA:-cash}
+      KAFKA_BOOTSTRAP_SERVERS: ${KAFKA_BOOTSTRAP_SERVERS:-host.docker.internal:9092}
+      NOTIFICATIONS_TOPIC: ${NOTIFICATIONS_TOPIC:-bank.notifications}
       KEYCLOAK_ISSUER_URI: ${KEYCLOAK_ISSUER_URI:-${KEYCLOAK_PUBLIC_URL:-http://keycloak.localhost:8180}/realms/my-bank}
       KEYCLOAK_JWK_SET_URI: ${KEYCLOAK_JWK_SET_URI:-http://keycloak:8180/realms/my-bank/protocol/openid-connect/certs}
       KEYCLOAK_TOKEN_URI: ${KEYCLOAK_TOKEN_URI:-http://keycloak:8180/realms/my-bank/protocol/openid-connect/token}
@@ -157,16 +112,19 @@ services:
       context: .
       dockerfile: transfer/Dockerfile
     depends_on:
-      consul-init:
-        condition: service_completed_successfully
       keycloak:
+        condition: service_healthy
+      postgres:
         condition: service_healthy
       accounts:
         condition: service_started
     environment:
-      CONSUL_HOST: ${CONSUL_HOST:-consul}
-      CONSUL_PORT: ${CONSUL_PORT:-8500}
-      SPRING_CLOUD_CONSUL_DISCOVERY_HOSTNAME: transfer
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/my_bank
+      SPRING_DATASOURCE_USERNAME: ${POSTGRES_USER:-postgres}
+      SPRING_DATASOURCE_PASSWORD: ${POSTGRES_PASSWORD:-postgres-local}
+      TRANSFER_DATABASE_SCHEMA: ${TRANSFER_DATABASE_SCHEMA:-transfer}
+      KAFKA_BOOTSTRAP_SERVERS: ${KAFKA_BOOTSTRAP_SERVERS:-host.docker.internal:9092}
+      NOTIFICATIONS_TOPIC: ${NOTIFICATIONS_TOPIC:-bank.notifications}
       KEYCLOAK_ISSUER_URI: ${KEYCLOAK_ISSUER_URI:-${KEYCLOAK_PUBLIC_URL:-http://keycloak.localhost:8180}/realms/my-bank}
       KEYCLOAK_JWK_SET_URI: ${KEYCLOAK_JWK_SET_URI:-http://keycloak:8180/realms/my-bank/protocol/openid-connect/certs}
       KEYCLOAK_TOKEN_URI: ${KEYCLOAK_TOKEN_URI:-http://keycloak:8180/realms/my-bank/protocol/openid-connect/token}
@@ -177,18 +135,12 @@ services:
       context: .
       dockerfile: gateway/Dockerfile
     depends_on:
-      consul-init:
-        condition: service_completed_successfully
       accounts:
         condition: service_started
       cash:
         condition: service_started
       transfer:
         condition: service_started
-    environment:
-      CONSUL_HOST: ${CONSUL_HOST:-consul}
-      CONSUL_PORT: ${CONSUL_PORT:-8500}
-      SPRING_CLOUD_CONSUL_DISCOVERY_HOSTNAME: gateway
     ports:
       - "8081:8081"
 
@@ -209,5 +161,4 @@ services:
       - "127.0.0.1:8080:8080"
 
 volumes:
-  consul-data:
   postgres-data:

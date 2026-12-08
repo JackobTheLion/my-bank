@@ -21,6 +21,7 @@ import static org.mockito.Mockito.when;
 @AutoConfigureMockMvc
 @Sql(statements = {
         "DELETE FROM accounts_contract.profile_notification",
+        "DELETE FROM accounts_contract.money_operation_result",
         "DELETE FROM accounts_contract.account",
         """
                 INSERT INTO accounts_contract.account (login, name, birth_date, balance)

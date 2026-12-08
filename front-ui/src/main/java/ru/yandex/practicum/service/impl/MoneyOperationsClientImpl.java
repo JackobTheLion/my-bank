@@ -6,16 +6,17 @@ import org.springframework.stereotype.Service;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
 import org.springframework.web.client.RestClientResponseException;
+import ru.yandex.practicum.exception.MoneyOperationRejectedException;
 import ru.yandex.practicum.mybank.commons.dto.CashOperationRequest;
 import ru.yandex.practicum.mybank.commons.dto.TransferRequest;
-import ru.yandex.practicum.exception.MoneyOperationRejectedException;
 import ru.yandex.practicum.service.MoneyOperationsClient;
+
 
 @Service
 @RequiredArgsConstructor
 public class MoneyOperationsClientImpl implements MoneyOperationsClient {
 
-    private static final String UNCONFIRMED = "Не удалось подтвердить операцию. Попробуйте позднее.";
+    private static final String UNCONFIRMED = "Не удалось подтвердить результат операции. Повторите отправку с теми же параметрами.";
 
     private final RestClient gateway;
 
@@ -38,16 +39,23 @@ public class MoneyOperationsClientImpl implements MoneyOperationsClient {
                     .retrieve()
                     .toBodilessEntity();
         } catch (RestClientResponseException exception) {
-            String message = switch (exception.getStatusCode().value()) {
+            int status = exception.getStatusCode().value();
+            String message = switch (status) {
                 case 400 -> "Проверьте сумму и параметры операции";
                 case 401, 403 -> "Войдите заново, чтобы выполнить операцию";
                 case 404 -> "Счёт не найден";
                 case 409 -> "Недостаточно средств";
+                case 422 -> "Операция уже была отправлена с другими параметрами";
                 default -> UNCONFIRMED;
             };
-            throw new MoneyOperationRejectedException(message, exception);
+            boolean retryWithSameId = switch (status) {
+                case 400, 404, 409, 422 -> false;
+                default -> true;
+            };
+            throw new MoneyOperationRejectedException(message, exception, retryWithSameId);
         } catch (RestClientException exception) {
-            throw new MoneyOperationRejectedException(UNCONFIRMED, exception);
+            throw new MoneyOperationRejectedException(UNCONFIRMED, exception, true);
         }
     }
+
 }

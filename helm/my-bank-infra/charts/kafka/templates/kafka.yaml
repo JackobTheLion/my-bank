@@ -1,0 +1,39 @@
+{{- $kafka := .Values.global.kafka -}}
+{{- $compose := $kafka.compose -}}
+apiVersion: kafka.strimzi.io/v1
+kind: Kafka
+metadata:
+  name: {{ $kafka.clusterName }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    app.kubernetes.io/instance: {{ .Release.Name | quote }}
+spec:
+  kafka:
+    version: {{ $kafka.version | quote }}
+    metadataVersion: {{ .Values.metadataVersion | quote }}
+    listeners:
+      - name: plain
+        port: 9092
+        type: internal
+        tls: false
+      - name: compose
+        port: 9094
+        type: nodeport
+        tls: false
+        configuration:
+          brokers:
+            - broker: 0
+              nodePort: {{ $compose.nodePort }}
+              advertisedHost: {{ $compose.advertisedHost | quote }}
+              advertisedPort: {{ $compose.advertisedPort }}
+    config:
+      auto.create.topics.enable: false
+      num.partitions: 1
+      log.retention.hours: 168
+      offsets.topic.replication.factor: 1
+      transaction.state.log.replication.factor: 1
+      transaction.state.log.min.isr: 1
+      default.replication.factor: 1
+      min.insync.replicas: 1
+  entityOperator:
+    topicOperator: {}
