@@ -5,6 +5,12 @@ spring:
     web-application-type: none
   kafka:
     bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+    admin:
+      properties:
+        request.timeout.ms: 3000
+        default.api.timeout.ms: 5000
+    template:
+      observation-enabled: true
     producer:
       acks: all
       key-serializer: org.apache.kafka.common.serialization.StringSerializer
@@ -24,6 +30,7 @@ spring:
       properties:
         allow.auto.create.topics: false
     listener:
+      observation-enabled: true
       ack-mode: record
 
 notifications:
@@ -31,3 +38,8 @@ notifications:
   dead-letter-topic: ${NOTIFICATIONS_DLT_TOPIC:bank.notifications.dlt}
   logging:
     enabled: ${NOTIFICATIONS_LOGGING_ENABLED:true}
+
+management:
+  tracing:
+    propagation:
+      type: w3c

@@ -67,12 +67,13 @@ class ProfileNotificationKafkaIntegrationTest {
              ConfigurableApplicationContext accounts = NotificationIntegrationApplications.accounts(KAFKA, topic)) {
             admin.createTopics(List.of(new NewTopic(topic, 1, (short) 1))).all().get(10, TimeUnit.SECONDS);
             ProfileNotification first = updateAndPublish(accounts, "Первое имя");
-            assertJsonContract(accounts.getBean(ObjectMapper.class), topic, first);
+            String traceId = assertJsonContract(accounts.getBean(ObjectMapper.class), topic, first);
 
             try (ConfigurableApplicationContext notifications =
                          NotificationIntegrationApplications.notifications(KAFKA, topic, group)) {
                 await().atMost(Duration.ofSeconds(30)).untilAsserted(() -> {
-                    assertThat(output).contains("login=ivanov, type=PROFILE_UPDATED, eventId=" + first.getId());
+                    assertThat(output.getAll().lines()).anySatisfy(line -> assertThat(line)
+                            .contains(traceId, "login=ivanov, type=PROFILE_UPDATED, eventId=" + first.getId()));
                     assertOffset(admin, group, topic, 1L);
                 });
             }
@@ -278,7 +279,7 @@ class ProfileNotificationKafkaIntegrationTest {
                 .get(partition).offset();
     }
 
-    private void assertJsonContract(ObjectMapper mapper, String topic, ProfileNotification expected) throws Exception {
+    private String assertJsonContract(ObjectMapper mapper, String topic, ProfileNotification expected) throws Exception {
         Map<String, Object> properties = Map.of("bootstrap.servers", KAFKA.getBootstrapServers(),
                 "enable.auto.commit", false);
         try (KafkaConsumer<String, String> consumer = new KafkaConsumer<>(properties,
@@ -289,7 +290,9 @@ class ProfileNotificationKafkaIntegrationTest {
             assertThat(records.count()).isEqualTo(1);
             ConsumerRecord<String, String> record = records.iterator().next();
             assertThat(record.key()).isEqualTo(expected.getId().toString());
-            assertThat(record.headers()).isEmpty();
+            assertThat(record.headers()).extracting(header -> header.key()).containsExactly("traceparent");
+            String traceparent = new String(record.headers().lastHeader("traceparent").value(), StandardCharsets.UTF_8);
+            assertThat(traceparent).matches("00-[0-9a-f]{32}-[0-9a-f]{16}-0[01]");
             JsonNode json = mapper.readTree(record.value());
             assertThat(json.size()).isEqualTo(4);
             assertThat(json.path("eventId").asText()).isEqualTo(expected.getId().toString());
@@ -297,6 +300,7 @@ class ProfileNotificationKafkaIntegrationTest {
             assertThat(json.path("occurredAt").asText()).isEqualTo(expected.getCreatedAt().toString());
             assertThat(json.path("login").asText()).isEqualTo("ivanov");
             assertThat(json.has("schemaVersion")).isFalse();
+            return traceparent.split("-")[1];
         }
     }
 

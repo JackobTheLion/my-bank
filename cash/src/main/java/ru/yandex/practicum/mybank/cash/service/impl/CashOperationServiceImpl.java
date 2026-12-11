@@ -17,17 +17,20 @@ import ru.yandex.practicum.mybank.commons.dto.CashAction;
 import ru.yandex.practicum.mybank.commons.dto.CashOperationRequest;
 import ru.yandex.practicum.mybank.commons.dto.MoneyOperationResponse;
 import ru.yandex.practicum.mybank.commons.event.NotificationEventType;
+import ru.yandex.practicum.mybank.commons.tracing.DeferredTracing;
 
 @Service
 @RequiredArgsConstructor
 public class CashOperationServiceImpl implements CashOperationService {
     private final AccountsOperationClient accounts;
     private final OperationJournalService journal;
+    private final DeferredTracing tracing;
 
     @Override
     public MoneyOperationResponse applyCashOperation(String login, CashOperationRequest request) {
         NotificationEventType eventType = request.action() == CashAction.DEPOSIT ? NotificationEventType.CASH_DEPOSITED : NotificationEventType.CASH_WITHDRAWN;
         RecordedMoneyOperation operation = new RecordedMoneyOperation(request.operationId(), login, null, eventType, request.amount());
+        operation.setTraceparent(tracing.currentTraceparent());
         return process(journal.findOrRegister(operation));
     }
 
@@ -35,7 +38,7 @@ public class CashOperationServiceImpl implements CashOperationService {
     public void recoverPending() {
         for (RecordedMoneyOperation operation : journal.findPending()) {
             try {
-                applyPending(operation);
+                tracing.run("money-operation.recover", operation.getTraceparent(), () -> applyPending(operation));
             } catch (OperationRejectedException | OperationUnavailableException exception) {
                 // Журнал уже хранит отказ или время следующей попытки.
             }

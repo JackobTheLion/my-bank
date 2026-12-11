@@ -35,7 +35,7 @@ Consul в проекте не используется.
 
 ```bash
 minikube start -p my-bank --driver=docker --kubernetes-version=v1.37.0 --cpus=4 --memory=6144 \
-  --ports=127.0.0.1:18080:30080,127.0.0.1:18180:30081,127.0.0.1:9092:30082
+  --ports=127.0.0.1:18080:30080,127.0.0.1:18180:30081,127.0.0.1:9092:30082,127.0.0.1:30011:30011
 ```
 
 ## Helm-чарты
@@ -44,7 +44,7 @@ minikube start -p my-bank --driver=docker --kubernetes-version=v1.37.0 --cpus=4 
 
 | Чарт                 | Что содержит                                                           |
 |----------------------|------------------------------------------------------------------------|
-| `helm/my-bank-infra` | Сабчарты PostgreSQL, Keycloak, Kafka и общий Secret `bank-credentials` |
+| `helm/my-bank-infra` | Сабчарты PostgreSQL, Keycloak, Kafka, Zipkin и общий Secret `bank-credentials` |
 | `helm/my-bank`       | Сабчарты Front UI, Gateway, Accounts, Cash, Transfer и Notifications   |
 
 Скрипт передаёт обоим чартам общие настройки из `helm/values-shared.yaml`. Внутренний адрес Kafka задан в
@@ -124,6 +124,20 @@ NodePort единственного брокера. Kafka возвращает �
 Если поменяли имена топиков в `helm/values-shared.yaml`, передайте их при запуске Compose через
 `NOTIFICATIONS_TOPIC` и `NOTIFICATIONS_DLT_TOPIC`.
 При смене опубликованного порта задайте новый адрес в `KAFKA_BOOTSTRAP_SERVERS`.
+
+### Трейсы в Zipkin
+
+В Minikube приложения отправляют трейсы через внутренний Service `zipkin`.
+Для профиля с пробросом порта из команды установки интерфейс доступен на [localhost:30011](http://localhost:30011/zipkin/).
+В Docker Compose откройте [localhost:9411](http://localhost:9411/zipkin/).
+
+В Zipkin выберите сервис `front-ui` и найдите трейс после успешного перевода.
+В одном трейсе видны запросы через Gateway и Transfer в Accounts, SQL-запросы,
+а после фоновой отправки — спаны Kafka и Notifications.
+
+В Minikube настройки адреса коллектора и доли записываемых трейсов находятся в
+`global.zipkin` файла `helm/values-shared.yaml`. Для демонстрации Minikube и Compose записывают все трейсы.
+Zipkin хранит их в памяти, поэтому после его перезапуска история очищается.
 
 ## Сборка и тесты
 

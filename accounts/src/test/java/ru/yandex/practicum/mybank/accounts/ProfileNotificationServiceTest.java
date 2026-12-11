@@ -1,7 +1,11 @@
 package ru.yandex.practicum.mybank.accounts;
 
+import io.micrometer.tracing.Span;
+import io.micrometer.tracing.TraceContext;
+import io.micrometer.tracing.Tracer;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.autoconfigure.actuate.observability.AutoConfigureObservability;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.kafka.core.KafkaTemplate;
@@ -15,6 +19,7 @@ import ru.yandex.practicum.mybank.accounts.repository.ProfileNotificationReposit
 import ru.yandex.practicum.mybank.accounts.service.ProfileNotificationService;
 import ru.yandex.practicum.mybank.commons.event.NotificationEvent;
 import ru.yandex.practicum.mybank.commons.event.NotificationEventType;
+import ru.yandex.practicum.mybank.commons.tracing.DeferredTracing;
 
 import java.sql.Timestamp;
 import java.time.Instant;
@@ -28,8 +33,12 @@ import static org.mockito.Mockito.*;
 
 @SpringBootTest(properties = {
         "spring.config.location=classpath:/application-test.yaml",
-        "accounts.database.schema=accounts_delivery_test"
+        "accounts.database.schema=accounts_delivery_test",
+        "management.tracing.propagation.type=w3c",
+        "management.tracing.sampling.probability=1",
+        "management.zipkin.tracing.export.enabled=false"
 })
+@AutoConfigureObservability
 @Sql(statements = "DELETE FROM accounts_delivery_test.profile_notification")
 class ProfileNotificationServiceTest {
 
@@ -39,6 +48,10 @@ class ProfileNotificationServiceTest {
     private ProfileNotificationService service;
     @Autowired
     private JdbcTemplate jdbc;
+    @Autowired
+    private Tracer tracer;
+    @Autowired
+    private DeferredTracing tracing;
     @MockitoBean
     private KafkaTemplate<String, NotificationEvent> template;
     @MockitoBean
@@ -63,13 +76,24 @@ class ProfileNotificationServiceTest {
 
     @Test
     void postponesFailedRecordAndContinuesWithOtherNotifications() {
-        ProfileNotification failed = pendingNotification("ivanov", Instant.now().minusSeconds(2));
-        ProfileNotification successful = pendingNotification("petrov", Instant.now().minusSeconds(1));
+        Span firstRequest = tracer.spanBuilder().name("first-request").start();
+        Span secondRequest = tracer.spanBuilder().name("second-request").start();
+        ProfileNotification failed = tracedNotification("ivanov", Instant.now().minusSeconds(2), firstRequest);
+        ProfileNotification successful = tracedNotification("petrov", Instant.now().minusSeconds(1), secondRequest);
+        List<String> attemptSpanIds = new ArrayList<>();
         when(template.sendDefault(eq(failed.getId().toString()), any(NotificationEvent.class)))
-                .thenReturn(CompletableFuture.failedFuture(new IllegalStateException("broker unavailable")))
-                .thenReturn(CompletableFuture.completedFuture(mock(SendResult.class)));
+                .thenAnswer(invocation -> {
+                    attemptSpanIds.add(assertDeliveryTrace(firstRequest));
+                    return CompletableFuture.failedFuture(new IllegalStateException("broker unavailable"));
+                }).thenAnswer(invocation -> {
+                    attemptSpanIds.add(assertDeliveryTrace(firstRequest));
+                    return CompletableFuture.completedFuture(mock(SendResult.class));
+                });
         when(template.sendDefault(eq(successful.getId().toString()), any(NotificationEvent.class)))
-                .thenReturn(CompletableFuture.completedFuture(mock(SendResult.class)));
+                .thenAnswer(invocation -> {
+                    assertDeliveryTrace(secondRequest);
+                    return CompletableFuture.completedFuture(mock(SendResult.class));
+                });
 
         Instant startedAt = Instant.now();
         service.deliverBatch();
@@ -85,6 +109,8 @@ class ProfileNotificationServiceTest {
         service.deliverBatch();
         assertThat(reload(failed).getSentAt()).isNotNull();
         assertThat(reload(failed).getLastError()).isNull();
+        assertThat(attemptSpanIds).hasSize(2).doesNotHaveDuplicates();
+        assertThat(tracer.currentSpan()).isNull();
         verify(template, times(2)).sendDefault(
                 eq(failed.getId().toString()),
                 argThat(event -> event != null
@@ -126,6 +152,23 @@ class ProfileNotificationServiceTest {
 
     private ProfileNotification pendingNotification(String login, Instant createdAt) {
         return repository.saveAndFlush(new ProfileNotification(login, createdAt));
+    }
+
+    private ProfileNotification tracedNotification(String login, Instant createdAt, Span request) {
+        try (Tracer.SpanInScope ignored = tracer.withSpan(request)) {
+            ProfileNotification notification = new ProfileNotification(login, createdAt);
+            notification.setTraceparent(tracing.currentTraceparent());
+            return repository.saveAndFlush(notification);
+        } finally {
+            request.end();
+        }
+    }
+
+    private String assertDeliveryTrace(Span request) {
+        TraceContext delivery = tracer.currentSpan().context();
+        assertThat(delivery.traceId()).isEqualTo(request.context().traceId());
+        assertThat(delivery.parentId()).isEqualTo(request.context().spanId());
+        return delivery.spanId();
     }
 
     private ProfileNotification reload(ProfileNotification notification) {

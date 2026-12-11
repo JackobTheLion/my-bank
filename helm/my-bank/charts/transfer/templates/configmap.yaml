@@ -25,3 +25,10 @@ data:
           acks: all
           properties:
             enable.idempotence: true
+    management:
+      zipkin:
+        tracing:
+          endpoint: {{ .Values.global.zipkin.endpoint | quote }}
+      tracing:
+        sampling:
+          probability: {{ .Values.global.zipkin.samplingProbability }}

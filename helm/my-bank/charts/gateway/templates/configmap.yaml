@@ -19,3 +19,10 @@ data:
                 - id: transfer
                   uri: http://transfer:8084
                   predicates: [Path=/transfer/**]
+    management:
+      zipkin:
+        tracing:
+          endpoint: {{ .Values.global.zipkin.endpoint | quote }}
+      tracing:
+        sampling:
+          probability: {{ .Values.global.zipkin.samplingProbability }}

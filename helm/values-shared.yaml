@@ -2,6 +2,9 @@ global:
   frontUiUrl: http://localhost:18080
   keycloakPublicUrl: http://keycloak.localhost:18180
   keycloakUrl: http://keycloak:8180
+  zipkin:
+    endpoint: http://zipkin:9411/api/v2/spans
+    samplingProbability: 1.0
   kafka:
     clusterName: bank-kafka
     bootstrapServers: bank-kafka-kafka-bootstrap:9092

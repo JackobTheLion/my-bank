@@ -28,3 +28,10 @@ data:
     notifications:
       topic: {{ .Values.global.kafka.topic | quote }}
       dead-letter-topic: {{ .Values.global.kafka.deadLetterTopic | quote }}
+    management:
+      zipkin:
+        tracing:
+          endpoint: {{ .Values.global.zipkin.endpoint | quote }}
+      tracing:
+        sampling:
+          probability: {{ .Values.global.zipkin.samplingProbability }}

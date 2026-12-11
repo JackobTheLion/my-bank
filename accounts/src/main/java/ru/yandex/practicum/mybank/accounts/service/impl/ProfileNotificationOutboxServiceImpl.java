@@ -7,7 +7,7 @@ import org.springframework.transaction.annotation.Transactional;
 import ru.yandex.practicum.mybank.accounts.mapper.ProfileNotificationMapper;
 import ru.yandex.practicum.mybank.accounts.repository.ProfileNotificationRepository;
 import ru.yandex.practicum.mybank.accounts.service.ProfileNotificationOutboxService;
-import ru.yandex.practicum.mybank.commons.event.NotificationEvent;
+import ru.yandex.practicum.mybank.commons.event.PendingNotification;
 
 import java.time.Duration;
 import java.time.Instant;
@@ -26,10 +26,10 @@ public class ProfileNotificationOutboxServiceImpl implements ProfileNotification
 
     @Override
     @Transactional(readOnly = true)
-    public List<NotificationEvent> findBatch() {
+    public List<PendingNotification> findBatch() {
         return notificationRepository.findDue(Instant.now(), PageRequest.of(0, BATCH_SIZE))
                 .stream()
-                .map(notificationMapper::toEvent)
+                .map(notificationMapper::toPendingNotification)
                 .toList();
     }
 

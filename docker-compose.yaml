@@ -1,4 +1,13 @@
+x-zipkin-environment: &zipkin-environment
+  MANAGEMENT_ZIPKIN_TRACING_ENDPOINT: http://zipkin:9411/api/v2/spans
+  MANAGEMENT_TRACING_SAMPLING_PROBABILITY: "1.0"
+
 services:
+  zipkin:
+    image: ghcr.io/openzipkin/zipkin-slim:3.6.1
+    ports:
+      - "127.0.0.1:9411:9411"
+
   postgres:
     image: postgres:17
     environment:
@@ -60,6 +69,7 @@ services:
       context: .
       dockerfile: notifications/Dockerfile
     environment:
+      <<: *zipkin-environment
       KAFKA_BOOTSTRAP_SERVERS: ${KAFKA_BOOTSTRAP_SERVERS:-host.docker.internal:9092}
       NOTIFICATIONS_TOPIC: ${NOTIFICATIONS_TOPIC:-bank.notifications}
       NOTIFICATIONS_DLT_TOPIC: ${NOTIFICATIONS_DLT_TOPIC:-bank.notifications.dlt}
@@ -73,6 +83,7 @@ services:
       postgres:
         condition: service_healthy
     environment:
+      <<: *zipkin-environment
       SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/my_bank
       SPRING_DATASOURCE_USERNAME: ${POSTGRES_USER:-postgres}
       SPRING_DATASOURCE_PASSWORD: ${POSTGRES_PASSWORD:-postgres-local}
@@ -96,6 +107,7 @@ services:
       accounts:
         condition: service_started
     environment:
+      <<: *zipkin-environment
       SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/my_bank
       SPRING_DATASOURCE_USERNAME: ${POSTGRES_USER:-postgres}
       SPRING_DATASOURCE_PASSWORD: ${POSTGRES_PASSWORD:-postgres-local}
@@ -119,6 +131,7 @@ services:
       accounts:
         condition: service_started
     environment:
+      <<: *zipkin-environment
       SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/my_bank
       SPRING_DATASOURCE_USERNAME: ${POSTGRES_USER:-postgres}
       SPRING_DATASOURCE_PASSWORD: ${POSTGRES_PASSWORD:-postgres-local}
@@ -141,6 +154,7 @@ services:
         condition: service_started
       transfer:
         condition: service_started
+    environment: *zipkin-environment
     ports:
       - "8081:8081"
 
@@ -154,6 +168,7 @@ services:
       gateway:
         condition: service_started
     environment:
+      <<: *zipkin-environment
       GATEWAY_BASE_URL: http://gateway:8081
       KEYCLOAK_ISSUER_URI: ${KEYCLOAK_ISSUER_URI:-${KEYCLOAK_PUBLIC_URL:-http://keycloak.localhost:8180}/realms/my-bank}
       KEYCLOAK_FRONT_UI_CLIENT_SECRET: front-ui-local

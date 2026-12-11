@@ -89,6 +89,7 @@ public final class NotificationIntegrationApplications {
                 "--spring.config.location=optional:classpath:/no-external-configuration.yaml",
                 "--spring.kafka.bootstrap-servers=" + kafka.getBootstrapServers(),
                 "--spring.security.oauth2.resourceserver.jwt.jwk-set-uri=http://localhost:1/unused",
+                "--management.zipkin.tracing.export.enabled=false",
                 "--server.port=0",
                 "--spring.main.banner-mode=off",
                 "--logging.level.org.apache.kafka=WARN",

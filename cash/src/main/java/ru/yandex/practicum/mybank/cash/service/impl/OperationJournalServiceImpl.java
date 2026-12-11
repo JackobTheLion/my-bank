@@ -12,7 +12,7 @@ import ru.yandex.practicum.mybank.cash.model.OperationStatus;
 import ru.yandex.practicum.mybank.cash.model.RecordedMoneyOperation;
 import ru.yandex.practicum.mybank.cash.repository.RecordedMoneyOperationRepository;
 import ru.yandex.practicum.mybank.cash.service.OperationJournalService;
-import ru.yandex.practicum.mybank.commons.event.NotificationEvent;
+import ru.yandex.practicum.mybank.commons.event.PendingNotification;
 
 import java.time.Duration;
 import java.time.Instant;
@@ -32,7 +32,7 @@ public class OperationJournalServiceImpl implements OperationJournalService {
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public RecordedMoneyOperation findOrRegister(RecordedMoneyOperation operation) {
         repository.insertPendingIfAbsent(operation.getId(), operation.getLogin(), operation.getRecipientLogin(),
-                operation.getEventType().name(), operation.getAmount(), operation.getCreatedAt());
+                operation.getEventType().name(), operation.getAmount(), operation.getCreatedAt(), operation.getTraceparent());
         RecordedMoneyOperation recorded = repository.findById(operation.getId()).orElseThrow();
         if (!recorded.matches(operation)) {
             throw new OperationRejectedException(HttpStatus.UNPROCESSABLE_ENTITY,
@@ -67,9 +67,9 @@ public class OperationJournalServiceImpl implements OperationJournalService {
 
     @Override
     @Transactional(readOnly = true)
-    public List<NotificationEvent> findBatch() {
+    public List<PendingNotification> findBatch() {
         return repository.findDue(OperationStatus.APPLIED, Instant.now(), PageRequest.of(0, BATCH_SIZE))
-                .stream().map(mapper::toEvent).toList();
+                .stream().map(mapper::toPendingNotification).toList();
     }
 
     @Override

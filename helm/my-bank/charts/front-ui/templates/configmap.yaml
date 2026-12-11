@@ -16,3 +16,10 @@ data:
                 user-info-uri: {{ printf "%s/realms/my-bank/protocol/openid-connect/userinfo" (trimSuffix "/" .Values.global.keycloakUrl) | quote }}
     gateway:
       base-url: http://gateway:8081
+    management:
+      zipkin:
+        tracing:
+          endpoint: {{ .Values.global.zipkin.endpoint | quote }}
+      tracing:
+        sampling:
+          probability: {{ .Values.global.zipkin.samplingProbability }}

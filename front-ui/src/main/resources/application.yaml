@@ -35,6 +35,9 @@ gateway:
   base-url: ${GATEWAY_BASE_URL:http://localhost:8081}
 
 management:
+  tracing:
+    propagation:
+      type: w3c
   endpoint:
     health:
       probes:

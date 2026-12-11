@@ -10,6 +10,7 @@ import org.springframework.web.client.RestClientResponseException;
 import ru.yandex.practicum.mybank.commons.dto.MoneyOperationResponse;
 import ru.yandex.practicum.mybank.commons.dto.TransferRequest;
 import ru.yandex.practicum.mybank.commons.event.NotificationEventType;
+import ru.yandex.practicum.mybank.commons.tracing.DeferredTracing;
 import ru.yandex.practicum.mybank.transfer.exception.OperationRejectedException;
 import ru.yandex.practicum.mybank.transfer.exception.OperationUnavailableException;
 import ru.yandex.practicum.mybank.transfer.model.RecordedMoneyOperation;
@@ -22,11 +23,13 @@ import ru.yandex.practicum.mybank.transfer.service.TransferService;
 public class TransferServiceImpl implements TransferService {
     private final AccountsOperationClient accounts;
     private final OperationJournalService journal;
+    private final DeferredTracing tracing;
 
     @Override
     public MoneyOperationResponse transfer(String senderLogin, TransferRequest request) {
         NotificationEventType eventType = NotificationEventType.TRANSFER_SENT;
         RecordedMoneyOperation operation = new RecordedMoneyOperation(request.operationId(), senderLogin, request.recipientLogin(), eventType, request.amount());
+        operation.setTraceparent(tracing.currentTraceparent());
         return process(journal.findOrRegister(operation));
     }
 
@@ -34,7 +37,7 @@ public class TransferServiceImpl implements TransferService {
     public void recoverPending() {
         for (RecordedMoneyOperation operation : journal.findPending()) {
             try {
-                applyPending(operation);
+                tracing.run("money-operation.recover", operation.getTraceparent(), () -> applyPending(operation));
             } catch (OperationRejectedException | OperationUnavailableException exception) {
                 // Журнал уже хранит отказ или время следующей попытки.
             }

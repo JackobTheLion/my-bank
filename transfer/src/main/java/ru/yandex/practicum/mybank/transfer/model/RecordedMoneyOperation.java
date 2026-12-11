@@ -37,6 +37,9 @@ public class RecordedMoneyOperation {
     private String errorMessage;
     private Instant sentAt;
 
+    @Column(length = 55)
+    private String traceparent;
+
     @Column(nullable = false)
     private Instant nextAttemptAt;
 

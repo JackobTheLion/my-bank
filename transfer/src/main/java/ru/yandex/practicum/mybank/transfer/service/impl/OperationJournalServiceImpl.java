@@ -6,7 +6,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
-import ru.yandex.practicum.mybank.commons.event.NotificationEvent;
+import ru.yandex.practicum.mybank.commons.event.PendingNotification;
 import ru.yandex.practicum.mybank.transfer.exception.OperationRejectedException;
 import ru.yandex.practicum.mybank.transfer.mapper.RecordedMoneyOperationMapper;
 import ru.yandex.practicum.mybank.transfer.model.OperationStatus;
@@ -32,7 +32,7 @@ public class OperationJournalServiceImpl implements OperationJournalService {
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public RecordedMoneyOperation findOrRegister(RecordedMoneyOperation operation) {
         repository.insertPendingIfAbsent(operation.getId(), operation.getLogin(), operation.getRecipientLogin(),
-                operation.getEventType().name(), operation.getAmount(), operation.getCreatedAt());
+                operation.getEventType().name(), operation.getAmount(), operation.getCreatedAt(), operation.getTraceparent());
         RecordedMoneyOperation recorded = repository.findById(operation.getId()).orElseThrow();
         if (!recorded.matches(operation)) {
             throw new OperationRejectedException(HttpStatus.UNPROCESSABLE_ENTITY,
@@ -67,10 +67,10 @@ public class OperationJournalServiceImpl implements OperationJournalService {
 
     @Override
     @Transactional(readOnly = true)
-    public List<NotificationEvent> findBatch() {
+    public List<PendingNotification> findBatch() {
         return repository.findDue(OperationStatus.APPLIED, Instant.now(), PageRequest.of(0, BATCH_SIZE))
                 .stream()
-                .map(mapper::toEvent)
+                .map(mapper::toPendingNotification)
                 .toList();
     }
 

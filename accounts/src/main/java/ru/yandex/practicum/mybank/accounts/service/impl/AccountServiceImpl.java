@@ -14,6 +14,7 @@ import ru.yandex.practicum.mybank.accounts.service.AccountService;
 import ru.yandex.practicum.mybank.commons.dto.AccountProfileRequest;
 import ru.yandex.practicum.mybank.commons.dto.AccountRecipientResponse;
 import ru.yandex.practicum.mybank.commons.dto.AccountResponse;
+import ru.yandex.practicum.mybank.commons.tracing.DeferredTracing;
 
 import java.time.Instant;
 import java.time.LocalDate;
@@ -26,6 +27,7 @@ public class AccountServiceImpl implements AccountService {
     private final AccountRepository accountRepository;
     private final AccountMapper accountMapper;
     private final ProfileNotificationRepository notificationRepository;
+    private final DeferredTracing tracing;
 
     @Override
     @Transactional(readOnly = true)
@@ -46,7 +48,9 @@ public class AccountServiceImpl implements AccountService {
         Account account = accountRepository.findLockedByLogin(login)
                 .map(existing -> accountMapper.updateAccount(existing, request))
                 .orElseThrow(AccountNotFoundException::new);
-        notificationRepository.save(new ProfileNotification(login, Instant.now()));
+        ProfileNotification notification = new ProfileNotification(login, Instant.now());
+        notification.setTraceparent(tracing.currentTraceparent());
+        notificationRepository.save(notification);
         return accountMapper.toResponse(account);
     }
 

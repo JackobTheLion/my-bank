@@ -1,6 +1,6 @@
 package ru.yandex.practicum.mybank.transfer.service;
 
-import ru.yandex.practicum.mybank.commons.event.NotificationEvent;
+import ru.yandex.practicum.mybank.commons.event.PendingNotification;
 import ru.yandex.practicum.mybank.transfer.model.RecordedMoneyOperation;
 
 import java.util.List;
@@ -17,7 +17,7 @@ public interface OperationJournalService {
 
     void postponePending(UUID operationId);
 
-    List<NotificationEvent> findBatch();
+    List<PendingNotification> findBatch();
 
     void markSent(UUID operationId);
 

@@ -1,0 +1,8 @@
+image: ghcr.io/openzipkin/zipkin-slim:3.6.1
+nodePort: 30011
+resources:
+  requests:
+    cpu: 100m
+    memory: 128Mi
+  limits:
+    memory: 256Mi
