@@ -1,5 +1,6 @@
 package ru.yandex.practicum.mybank.transfer.service.impl;
 
+import io.micrometer.core.instrument.MeterRegistry;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
@@ -24,6 +25,7 @@ public class TransferServiceImpl implements TransferService {
     private final AccountsOperationClient accounts;
     private final OperationJournalService journal;
     private final DeferredTracing tracing;
+    private final MeterRegistry metrics;
 
     @Override
     public MoneyOperationResponse transfer(String senderLogin, TransferRequest request) {
@@ -58,7 +60,12 @@ public class TransferServiceImpl implements TransferService {
         try {
             response = execute(operation);
         } catch (OperationRejectedException exception) {
-            journal.markRejected(operation.getId(), exception.getStatus().value(), exception.getMessage());
+            boolean rejected = journal.markRejected(operation.getId(), exception.getStatus().value(), exception.getMessage());
+            if (rejected) {
+                metrics.counter("bank.transfer.failures",
+                        "sender", operation.getLogin(),
+                        "recipient", operation.getRecipientLogin()).increment();
+            }
             throw exception;
         } catch (OperationUnavailableException exception) {
             journal.postponePending(operation.getId());

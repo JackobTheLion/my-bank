@@ -1,5 +1,6 @@
 package ru.yandex.practicum.mybank.notifications.config;
 
+import io.micrometer.core.instrument.MeterRegistry;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -17,9 +18,10 @@ public class NotificationKafkaConfiguration {
     @Bean
     public DefaultErrorHandler notificationErrorHandler(
             KafkaTemplate<Object, Object> template,
-            @Value("${notifications.dead-letter-topic}") String deadLetterTopic
+            @Value("${notifications.dead-letter-topic}") String deadLetterTopic,
+            MeterRegistry metrics
     ) {
-        JsonDeadLetterPublishingRecoverer recoverer = new JsonDeadLetterPublishingRecoverer(template, deadLetterTopic);
+        JsonDeadLetterPublishingRecoverer recoverer = new JsonDeadLetterPublishingRecoverer(template, deadLetterTopic, metrics);
         recoverer.setFailIfSendResultIsError(true);
         recoverer.setWaitForSendResultTimeout(Duration.ofSeconds(10));
         DefaultErrorHandler errorHandler = new DefaultErrorHandler(recoverer, new FixedBackOff(1000L, 2L));

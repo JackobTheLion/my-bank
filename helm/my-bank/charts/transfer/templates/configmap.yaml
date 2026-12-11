@@ -26,6 +26,12 @@ data:
           properties:
             enable.idempotence: true
     management:
+      server:
+        port: 9091
+      endpoints:
+        web:
+          exposure:
+            include: health,prometheus
       zipkin:
         tracing:
           endpoint: {{ .Values.global.zipkin.endpoint | quote }}

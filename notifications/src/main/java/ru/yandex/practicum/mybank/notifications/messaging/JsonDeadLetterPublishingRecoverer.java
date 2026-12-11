@@ -1,5 +1,7 @@
 package ru.yandex.practicum.mybank.notifications.messaging;
 
+import io.micrometer.core.instrument.MeterRegistry;
+import org.apache.kafka.clients.consumer.Consumer;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.apache.kafka.clients.producer.ProducerRecord;
 import org.apache.kafka.common.TopicPartition;
@@ -9,13 +11,30 @@ import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.kafka.listener.DeadLetterPublishingRecoverer;
 import org.springframework.kafka.support.KafkaHeaders;
 import ru.yandex.practicum.mybank.notifications.dto.DeadLetterNotification;
+import ru.yandex.practicum.mybank.notifications.exception.NotificationDeliveryException;
 
 import java.nio.charset.StandardCharsets;
 
 public class JsonDeadLetterPublishingRecoverer extends DeadLetterPublishingRecoverer {
 
-    public JsonDeadLetterPublishingRecoverer(KafkaTemplate<Object, Object> template, String deadLetterTopic) {
+    private final MeterRegistry metrics;
+
+    public JsonDeadLetterPublishingRecoverer(
+            KafkaTemplate<Object, Object> template, String deadLetterTopic, MeterRegistry metrics
+    ) {
         super(template, (record, exception) -> new TopicPartition(deadLetterTopic, record.partition()));
+        this.metrics = metrics;
+    }
+
+    @Override
+    public void accept(ConsumerRecord<?, ?> record, Consumer<?, ?> consumer, Exception exception) {
+        super.accept(record, consumer, exception);
+        for (Throwable cause = exception; cause != null; cause = cause.getCause()) {
+            if (cause instanceof NotificationDeliveryException failure) {
+                metrics.counter("bank.notifications.delivery.failures", "login", failure.getLogin()).increment();
+                return;
+            }
+        }
     }
 
     @Override

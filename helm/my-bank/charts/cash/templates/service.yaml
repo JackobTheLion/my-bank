@@ -10,3 +10,6 @@ spec:
     - name: http
       port: {{ .Values.port }}
       targetPort: http
+    - name: management
+      port: 9091
+      targetPort: management

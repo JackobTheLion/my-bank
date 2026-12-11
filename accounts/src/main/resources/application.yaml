@@ -50,6 +50,12 @@ accounts:
     schema: ${ACCOUNTS_DATABASE_SCHEMA:accounts}
 
 management:
+  metrics:
+    tags:
+      application: ${spring.application.name}
+    distribution:
+      percentiles-histogram:
+        http.server.requests: true
   tracing:
     propagation:
       type: w3c

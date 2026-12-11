@@ -19,7 +19,8 @@
 друга через Service/DNS, настройки среды хранятся в ConfigMaps и Secrets. Accounts, Cash, Transfer и Keycloak хранят
 данные в PostgreSQL. Для упрощения используем одну базу, одну учетную запись но разные схемы.
 
-Accounts, Cash и Transfer отправляют уведомления через Kafka. Notifications работает без HTTP-сервера и OAuth-клиента.
+Accounts, Cash и Transfer отправляют уведомления через Kafka. В Kubernetes Notifications открывает HTTP-порт для
+Actuator.
 Consul в проекте не используется.
 
 Запросы на операции с наличными и переводы содержат `operationId` (UUID). Повтор с тем же идентификатором и теми же
@@ -34,8 +35,8 @@ Consul в проекте не используется.
 Для чистой установки запустите Minikube с Kubernetes `1.37.0`:
 
 ```bash
-minikube start -p my-bank --driver=docker --kubernetes-version=v1.37.0 --cpus=4 --memory=6144 \
-  --ports=127.0.0.1:18080:30080,127.0.0.1:18180:30081,127.0.0.1:9092:30082,127.0.0.1:30011:30011
+minikube start -p my-bank --driver=docker --kubernetes-version=v1.37.0 --cpus=4 --memory=8192 \
+  --ports=127.0.0.1:18080:30080,127.0.0.1:18180:30081,127.0.0.1:9092:30082,127.0.0.1:30011:30011,127.0.0.1:3000:30012
 ```
 
 ## Helm-чарты
@@ -138,6 +139,19 @@ NodePort единственного брокера. Kafka возвращает �
 В Minikube настройки адреса коллектора и доли записываемых трейсов находятся в
 `global.zipkin` файла `helm/values-shared.yaml`. Для демонстрации Minikube и Compose записывают все трейсы.
 Zipkin хранит их в памяти, поэтому после его перезапуска история очищается.
+
+### Метрики в Prometheus и Grafana
+
+В Kubernetes Prometheus собирает метрики шести приложений через внутренний порт `9091`. Метка `application`
+соответствует имени сервиса.
+
+Если профиль создан командой из README, откройте [дашборд Grafana](http://localhost:3000/d/my-bank). Minikube
+направляет запросы с `localhost:3000` на NodePort `30012`. Для первого входа используйте `admin` / `admin`.
+На дашборде можно выбрать сервис и посмотреть HTTP, JVM, Kafka, Hikari и бизнес-метрики.
+
+Чтобы увидеть бизнес-метрики, попробуйте снять или перевести сумму выше остатка. Три отдельных отказа перевода за пять
+минут активируют правило **Three Rejected Transfers** в Grafana. HTTP-панели основаны на
+[Spring Boot Observability, ревизия 2](https://grafana.com/grafana/dashboards/17175-spring-boot-observability/).
 
 ## Сборка и тесты
 

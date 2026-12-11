@@ -20,6 +20,12 @@ data:
                   uri: http://transfer:8084
                   predicates: [Path=/transfer/**]
     management:
+      server:
+        port: 9091
+      endpoints:
+        web:
+          exposure:
+            include: health,prometheus
       zipkin:
         tracing:
           endpoint: {{ .Values.global.zipkin.endpoint | quote }}

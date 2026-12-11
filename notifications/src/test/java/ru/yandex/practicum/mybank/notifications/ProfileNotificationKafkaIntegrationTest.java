@@ -2,6 +2,7 @@ package ru.yandex.practicum.mybank.notifications;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import io.micrometer.core.instrument.MeterRegistry;
 import org.apache.kafka.clients.admin.Admin;
 import org.apache.kafka.clients.admin.NewTopic;
 import org.apache.kafka.clients.admin.OffsetSpec;
@@ -55,6 +56,8 @@ import static org.mockito.Mockito.*;
 @ExtendWith(OutputCaptureExtension.class)
 class ProfileNotificationKafkaIntegrationTest {
 
+    private static final String DELIVERY_FAILURES = "bank.notifications.delivery.failures";
+
     @Container
     private static final KafkaContainer KAFKA = new KafkaContainer("apache/kafka:4.3.2")
             .withEnv("KAFKA_AUTO_CREATE_TOPICS_ENABLE", "false");
@@ -107,6 +110,7 @@ class ProfileNotificationKafkaIntegrationTest {
                     assertOffset(admin, group, topic, 1L);
                 });
                 assertThat(latestOffset(admin, topic + ".dlt")).isZero();
+                assertThat(notifications.getBean(MeterRegistry.class).find(DELIVERY_FAILURES).counters()).isEmpty();
             }
         }
     }
@@ -145,6 +149,8 @@ class ProfileNotificationKafkaIntegrationTest {
                 assertThat(new ObjectMapper().readTree(deadLetter.value()).path("payload").asText()).isEqualTo(badJson);
                 assertDeadLetterHeaders(deadLetter, topic);
                 assertThat(latestOffset(admin, deadLetterTopic)).isEqualTo(1L);
+                assertThat(notifications.getBean(MeterRegistry.class)
+                        .get(DELIVERY_FAILURES).tag("login", "ivanov").counter().count()).isEqualTo(1);
             }
         }
     }
@@ -190,6 +196,7 @@ class ProfileNotificationKafkaIntegrationTest {
                 assertThat(new ObjectMapper().readTree(deadLetter.value()).path("payload").asText()).isEqualTo(badJson);
                 assertDeadLetterHeaders(deadLetter, topic);
                 assertThat(latestOffset(admin, topic + ".dlt")).isEqualTo(1L);
+                assertThat(notifications.getBean(MeterRegistry.class).find(DELIVERY_FAILURES).counters()).isEmpty();
             }
         }
     }

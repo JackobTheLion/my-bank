@@ -1,6 +1,7 @@
 package ru.yandex.practicum.mybank.cash;
 
 import com.github.tomakehurst.wiremock.client.WireMock;
+import io.micrometer.core.instrument.MeterRegistry;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -37,6 +38,9 @@ class AccountsCashContractTest {
     @Autowired
     private CashOperationService cashOperations;
 
+    @Autowired
+    private MeterRegistry metrics;
+
     @StubRunnerPort("accounts")
     private int accountsStubPort;
 
@@ -58,11 +62,15 @@ class AccountsCashContractTest {
     }
 
     @Test
-    void reportsInsufficientFundsFromTheAccountsContract() {
+    void reportsInsufficientFundsAndCountsTheRejectedWithdrawalOnce() {
         CashOperationRequest request = new CashOperationRequest(UUID.fromString("da2ba2bf-749e-4023-b17e-0870784a191d"), CashAction.WITHDRAW, 101);
-        assertThatExceptionOfType(OperationRejectedException.class)
-                .isThrownBy(() -> cashOperations.applyCashOperation("ivanov", request))
-                .satisfies(exception -> assertThat(exception.getStatus()).isEqualTo(HttpStatus.CONFLICT))
-                .withMessage("Insufficient funds");
+        for (int attempt = 0; attempt < 2; attempt++) {
+            assertThatExceptionOfType(OperationRejectedException.class)
+                    .isThrownBy(() -> cashOperations.applyCashOperation("ivanov", request))
+                    .satisfies(exception -> assertThat(exception.getStatus()).isEqualTo(HttpStatus.CONFLICT))
+                    .withMessage("Insufficient funds");
+            assertThat(metrics.get("bank.cash.withdrawal.failures").tag("login", "ivanov").counter().count())
+                    .isEqualTo(1);
+        }
     }
 }

@@ -54,9 +54,9 @@ public class OperationJournalServiceImpl implements OperationJournalService {
     }
 
     @Override
-    @Transactional
-    public void markRejected(UUID operationId, int status, String error) {
-        repository.markRejected(operationId, status, shorten(error));
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    public boolean markRejected(UUID operationId, int status, String error) {
+        return repository.markRejected(operationId, status, shorten(error)) > 0;
     }
 
     @Override

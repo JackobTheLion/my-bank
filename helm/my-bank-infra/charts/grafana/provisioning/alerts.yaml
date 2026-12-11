@@ -1,0 +1,249 @@
+apiVersion: 1
+groups:
+  - orgId: 1
+    name: my-bank
+    folder: My Bank
+    interval: 30s
+    rules:
+      - uid: my-bank-http-5xx
+        title: "HTTP 5xx Rate Above 5%"
+        condition: B
+        for: 0s
+        noDataState: OK
+        execErrState: Error
+        data:
+          - refId: A
+            relativeTimeRange:
+              from: 300
+              to: 0
+            datasourceUid: my-bank-prometheus
+            model:
+              datasource:
+                type: prometheus
+                uid: my-bank-prometheus
+              refId: A
+              expr: >-
+                (
+                  sum by (application) (rate(http_server_requests_seconds_count{status=~"5..",uri!~"/actuator.*|/healthz|/readyz"}[5m]))
+                  / sum by (application) (rate(http_server_requests_seconds_count{uri!~"/actuator.*|/healthz|/readyz"}[5m]))
+                ) > bool 0.05
+                and on (application)
+                sum by (application) (increase(http_server_requests_seconds_count{uri!~"/actuator.*|/healthz|/readyz"}[5m])) >= 20
+              instant: true
+              range: false
+          - refId: B
+            relativeTimeRange:
+              from: 0
+              to: 0
+            datasourceUid: __expr__
+            model:
+              datasource:
+                type: __expr__
+                uid: __expr__
+              refId: B
+              type: threshold
+              expression: A
+              conditions:
+                - type: query
+                  evaluator:
+                    type: gt
+                    params: [0.5]
+                  reducer:
+                    type: last
+                  operator:
+                    type: and
+                  query:
+                    params: [B]
+      - uid: my-bank-http-p95
+        title: "HTTP p95 Latency Above 1 Second"
+        condition: B
+        for: 5m
+        noDataState: OK
+        execErrState: Error
+        data:
+          - refId: A
+            relativeTimeRange:
+              from: 300
+              to: 0
+            datasourceUid: my-bank-prometheus
+            model:
+              datasource:
+                type: prometheus
+                uid: my-bank-prometheus
+              refId: A
+              expr: >-
+                histogram_quantile(0.95,
+                  sum by (application, le) (rate(http_server_requests_seconds_bucket{uri!~"/actuator.*|/healthz|/readyz"}[5m]))
+                ) > bool 1
+              instant: true
+              range: false
+          - refId: B
+            relativeTimeRange:
+              from: 0
+              to: 0
+            datasourceUid: __expr__
+            model:
+              datasource:
+                type: __expr__
+                uid: __expr__
+              refId: B
+              type: threshold
+              expression: A
+              conditions:
+                - type: query
+                  evaluator:
+                    type: gt
+                    params: [0.5]
+                  reducer:
+                    type: last
+                  operator:
+                    type: and
+                  query:
+                    params: [B]
+      - uid: my-bank-withdrawals
+        title: "Three Rejected Withdrawals"
+        condition: B
+        for: 0s
+        noDataState: OK
+        execErrState: Error
+        data:
+          - refId: A
+            relativeTimeRange:
+              from: 300
+              to: 0
+            datasourceUid: my-bank-prometheus
+            model:
+              datasource:
+                type: prometheus
+                uid: my-bank-prometheus
+              refId: A
+              expr: >-
+                sum(
+                  (round(increase(bank_cash_withdrawal_failures_total[5m])) or 0 * last_over_time(bank_cash_withdrawal_failures_total[5m]))
+                  +
+                  ((first_over_time(bank_cash_withdrawal_failures_total[5m]) unless present_over_time(bank_cash_withdrawal_failures_total[5m] offset 5m))
+                    or 0 * last_over_time(bank_cash_withdrawal_failures_total[5m]))
+                ) >= bool 3
+              instant: true
+              range: false
+          - refId: B
+            relativeTimeRange:
+              from: 0
+              to: 0
+            datasourceUid: __expr__
+            model:
+              datasource:
+                type: __expr__
+                uid: __expr__
+              refId: B
+              type: threshold
+              expression: A
+              conditions:
+                - type: query
+                  evaluator:
+                    type: gt
+                    params: [0.5]
+                  reducer:
+                    type: last
+                  operator:
+                    type: and
+                  query:
+                    params: [B]
+      - uid: my-bank-transfers
+        title: "Three Rejected Transfers"
+        condition: B
+        for: 0s
+        noDataState: OK
+        execErrState: Error
+        data:
+          - refId: A
+            relativeTimeRange:
+              from: 300
+              to: 0
+            datasourceUid: my-bank-prometheus
+            model:
+              datasource:
+                type: prometheus
+                uid: my-bank-prometheus
+              refId: A
+              expr: >-
+                sum(
+                  (round(increase(bank_transfer_failures_total[5m])) or 0 * last_over_time(bank_transfer_failures_total[5m]))
+                  +
+                  ((first_over_time(bank_transfer_failures_total[5m]) unless present_over_time(bank_transfer_failures_total[5m] offset 5m))
+                    or 0 * last_over_time(bank_transfer_failures_total[5m]))
+                ) >= bool 3
+              instant: true
+              range: false
+          - refId: B
+            relativeTimeRange:
+              from: 0
+              to: 0
+            datasourceUid: __expr__
+            model:
+              datasource:
+                type: __expr__
+                uid: __expr__
+              refId: B
+              type: threshold
+              expression: A
+              conditions:
+                - type: query
+                  evaluator:
+                    type: gt
+                    params: [0.5]
+                  reducer:
+                    type: last
+                  operator:
+                    type: and
+                  query:
+                    params: [B]
+      - uid: my-bank-notifications
+        title: "Notification Delivery Failure"
+        condition: B
+        for: 0s
+        noDataState: OK
+        execErrState: Error
+        data:
+          - refId: A
+            relativeTimeRange:
+              from: 300
+              to: 0
+            datasourceUid: my-bank-prometheus
+            model:
+              datasource:
+                type: prometheus
+                uid: my-bank-prometheus
+              refId: A
+              expr: >-
+                sum(
+                  (round(increase(bank_notifications_delivery_failures_total[5m])) or 0 * last_over_time(bank_notifications_delivery_failures_total[5m]))
+                  +
+                  ((first_over_time(bank_notifications_delivery_failures_total[5m]) unless present_over_time(bank_notifications_delivery_failures_total[5m] offset 5m))
+                    or 0 * last_over_time(bank_notifications_delivery_failures_total[5m]))
+                ) >= bool 1
+              instant: true
+              range: false
+          - refId: B
+            relativeTimeRange:
+              from: 0
+              to: 0
+            datasourceUid: __expr__
+            model:
+              datasource:
+                type: __expr__
+                uid: __expr__
+              refId: B
+              type: threshold
+              expression: A
+              conditions:
+                - type: query
+                  evaluator:
+                    type: gt
+                    params: [0.5]
+                  reducer:
+                    type: last
+                  operator:
+                    type: and
+                  query:
+                    params: [B]

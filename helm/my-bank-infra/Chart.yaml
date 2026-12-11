@@ -1,6 +1,6 @@
 apiVersion: v2
 name: my-bank-infra
-description: PostgreSQL, Keycloak, Kafka и Zipkin для My Bank
+description: PostgreSQL, Keycloak, Kafka, Zipkin, Prometheus и Grafana для My Bank
 type: application
 version: 0.1.0
 dependencies:
@@ -18,3 +18,9 @@ dependencies:
   - name: zipkin
     version: 0.1.0
     repository: file://charts/zipkin
+  - name: prometheus
+    version: 0.1.0
+    repository: file://charts/prometheus
+  - name: grafana
+    version: 0.1.0
+    repository: file://charts/grafana

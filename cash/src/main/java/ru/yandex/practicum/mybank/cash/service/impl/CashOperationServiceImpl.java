@@ -1,5 +1,6 @@
 package ru.yandex.practicum.mybank.cash.service.impl;
 
+import io.micrometer.core.instrument.MeterRegistry;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
@@ -25,6 +26,7 @@ public class CashOperationServiceImpl implements CashOperationService {
     private final AccountsOperationClient accounts;
     private final OperationJournalService journal;
     private final DeferredTracing tracing;
+    private final MeterRegistry metrics;
 
     @Override
     public MoneyOperationResponse applyCashOperation(String login, CashOperationRequest request) {
@@ -59,7 +61,10 @@ public class CashOperationServiceImpl implements CashOperationService {
         try {
             response = execute(operation);
         } catch (OperationRejectedException exception) {
-            journal.markRejected(operation.getId(), exception.getStatus().value(), exception.getMessage());
+            boolean rejected = journal.markRejected(operation.getId(), exception.getStatus().value(), exception.getMessage());
+            if (rejected && operation.getEventType() == NotificationEventType.CASH_WITHDRAWN) {
+                metrics.counter("bank.cash.withdrawal.failures", "login", operation.getLogin()).increment();
+            }
             throw exception;
         } catch (OperationUnavailableException exception) {
             journal.postponePending(operation.getId());

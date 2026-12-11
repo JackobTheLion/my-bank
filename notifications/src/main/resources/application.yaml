@@ -40,6 +40,9 @@ notifications:
     enabled: ${NOTIFICATIONS_LOGGING_ENABLED:true}
 
 management:
+  metrics:
+    tags:
+      application: ${spring.application.name}
   tracing:
     propagation:
       type: w3c

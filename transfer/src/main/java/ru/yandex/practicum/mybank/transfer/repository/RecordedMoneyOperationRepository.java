@@ -36,7 +36,7 @@ public interface RecordedMoneyOperationRepository extends JpaRepository<Recorded
             set o.status = REJECTED, o.errorStatus = :errorStatus, o.errorMessage = :errorMessage
             where o.id = :id and o.status = PENDING
             """)
-    void markRejected(UUID id, int errorStatus, String errorMessage);
+    int markRejected(UUID id, int errorStatus, String errorMessage);
 
     @Modifying
     @Query("""

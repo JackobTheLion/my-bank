@@ -21,6 +21,9 @@ spec:
         - name: {{ .Chart.Name }}
           image: {{ printf "%s:%s" .Values.image .Values.global.imageTag | quote }}
           imagePullPolicy: {{ .Values.global.imagePullPolicy }}
+          ports:
+            - name: management
+              containerPort: 9091
           env:
             - name: SPRING_PROFILES_ACTIVE
               value: kubernetes
@@ -28,6 +31,12 @@ spec:
               value: file:/app/config/
             - name: JAVA_TOOL_OPTIONS
               value: {{ .Values.global.javaToolOptions | quote }}
+          readinessProbe:
+            httpGet:
+              path: /actuator/health/readiness
+              port: management
+            periodSeconds: 5
+            timeoutSeconds: 2
           resources:
 {{ toYaml .Values.resources | indent 12 }}
           volumeMounts:

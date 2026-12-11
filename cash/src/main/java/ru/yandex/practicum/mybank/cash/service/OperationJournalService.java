@@ -13,7 +13,7 @@ public interface OperationJournalService {
 
     void markApplied(UUID operationId, long balance);
 
-    void markRejected(UUID operationId, int status, String error);
+    boolean markRejected(UUID operationId, int status, String error);
 
     void postponePending(UUID operationId);
 
