@@ -4,6 +4,8 @@ import com.github.tomakehurst.wiremock.client.WireMock;
 import io.micrometer.core.instrument.MeterRegistry;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.cloud.contract.stubrunner.spring.AutoConfigureStubRunner;
@@ -11,6 +13,7 @@ import org.springframework.cloud.contract.stubrunner.spring.StubRunnerPort;
 import org.springframework.cloud.contract.stubrunner.spring.StubRunnerProperties;
 import org.springframework.http.HttpStatus;
 import ru.yandex.practicum.mybank.cash.exception.OperationRejectedException;
+import ru.yandex.practicum.mybank.cash.exception.OperationUnavailableException;
 import ru.yandex.practicum.mybank.cash.service.CashOperationService;
 import ru.yandex.practicum.mybank.commons.dto.CashAction;
 import ru.yandex.practicum.mybank.commons.dto.CashOperationRequest;
@@ -59,6 +62,24 @@ class AccountsCashContractTest {
         CashOperationRequest request = new CashOperationRequest(UUID.fromString("a597a9e6-8842-4e18-84fc-a70412dac754"), CashAction.DEPOSIT, 25);
         MoneyOperationResponse response = cashOperations.applyCashOperation("ivanov", request);
         assertThat(response.balance()).isEqualTo(125L);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"200, ACCOUNTS_EMPTY_RESPONSE", "503, ACCOUNTS_HTTP_ERROR"})
+    void keepsTheAccountsStatusWhenTheOperationIsPostponed(int status, String reason) {
+        UUID id = UUID.randomUUID();
+        WireMock stub = new WireMock("127.0.0.1", accountsStubPort);
+        stub.register(post(urlEqualTo("/internal/accounts/cash-operations"))
+                .withRequestBody(matchingJsonPath("$.operationId", equalTo(id.toString())))
+                .willReturn(aResponse().withStatus(status)));
+
+        assertThatExceptionOfType(OperationUnavailableException.class)
+                .isThrownBy(() -> cashOperations.applyCashOperation("ivanov", new CashOperationRequest(id, CashAction.DEPOSIT, 25)))
+                .withMessage("Money operation outcome could not be confirmed")
+                .satisfies(exception -> {
+                    assertThat(exception.getReason()).isEqualTo(reason);
+                    assertThat(exception.getUpstreamStatus()).isEqualTo(status);
+                });
     }
 
     @Test

@@ -1,6 +1,9 @@
 package ru.yandex.practicum.mybank.notifications.messaging;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
 import io.micrometer.core.instrument.MeterRegistry;
+import jakarta.validation.ConstraintViolationException;
+import lombok.extern.slf4j.Slf4j;
 import org.apache.kafka.clients.consumer.Consumer;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.apache.kafka.clients.producer.ProducerRecord;
@@ -15,6 +18,7 @@ import ru.yandex.practicum.mybank.notifications.exception.NotificationDeliveryEx
 
 import java.nio.charset.StandardCharsets;
 
+@Slf4j
 public class JsonDeadLetterPublishingRecoverer extends DeadLetterPublishingRecoverer {
 
     private final MeterRegistry metrics;
@@ -29,12 +33,27 @@ public class JsonDeadLetterPublishingRecoverer extends DeadLetterPublishingRecov
     @Override
     public void accept(ConsumerRecord<?, ?> record, Consumer<?, ?> consumer, Exception exception) {
         super.accept(record, consumer, exception);
+        String reason = "PROCESSING_FAILED";
         for (Throwable cause = exception; cause != null; cause = cause.getCause()) {
             if (cause instanceof NotificationDeliveryException failure) {
                 metrics.counter("bank.notifications.delivery.failures", "login", failure.getLogin()).increment();
-                return;
+                reason = "DELIVERY_FAILED";
+                break;
+            }
+            if (cause instanceof JsonProcessingException) {
+                reason = "JSON_READ_FAILED";
+                break;
+            }
+            if (cause instanceof ConstraintViolationException) {
+                reason = "VALIDATION_FAILED";
+                break;
             }
         }
+        log.atError().addKeyValue("reason", reason)
+                .addKeyValue("topic", record.topic())
+                .addKeyValue("partition", record.partition())
+                .addKeyValue("offset", record.offset())
+                .log("Error parsing record: {}", exception.getMessage());
     }
 
     @Override

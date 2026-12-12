@@ -1,8 +1,10 @@
 package ru.yandex.practicum.mybank.cash.service.impl;
 
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
+import ru.yandex.practicum.mybank.cash.exception.OperationUnavailableException;
 import ru.yandex.practicum.mybank.cash.mapper.RecordedMoneyOperationMapper;
 import ru.yandex.practicum.mybank.cash.model.RecordedMoneyOperation;
 import ru.yandex.practicum.mybank.cash.service.AccountsOperationClient;
@@ -16,9 +18,14 @@ public class CashAccountsOperationClient implements AccountsOperationClient {
 
     @Override
     public MoneyOperationResponse execute(RecordedMoneyOperation operation) {
-        return cashClient.post().uri("/internal/accounts/cash-operations")
+        ResponseEntity<MoneyOperationResponse> response = cashClient.post().uri("/internal/accounts/cash-operations")
                 .body(mapper.toCashRequest(operation))
                 .retrieve()
-                .body(MoneyOperationResponse.class);
+                .toEntity(MoneyOperationResponse.class);
+        MoneyOperationResponse body = response.getBody();
+        if (body == null || body.balance() == null) {
+            throw new OperationUnavailableException("ACCOUNTS_EMPTY_RESPONSE", response.getStatusCode().value());
+        }
+        return body;
     }
 }

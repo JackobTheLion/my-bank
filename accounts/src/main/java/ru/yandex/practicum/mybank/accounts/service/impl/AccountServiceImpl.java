@@ -1,6 +1,7 @@
 package ru.yandex.practicum.mybank.accounts.service.impl;
 
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import ru.yandex.practicum.mybank.accounts.exception.AccountNotFoundException;
@@ -22,6 +23,7 @@ import java.util.List;
 
 @Service
 @RequiredArgsConstructor
+@Slf4j
 public class AccountServiceImpl implements AccountService {
 
     private final AccountRepository accountRepository;
@@ -51,6 +53,8 @@ public class AccountServiceImpl implements AccountService {
         ProfileNotification notification = new ProfileNotification(login, Instant.now());
         notification.setTraceparent(tracing.currentTraceparent());
         notificationRepository.save(notification);
+        log.atInfo().addKeyValue("eventId", notification.getId())
+                .log("Account profile updated");
         return accountMapper.toResponse(account);
     }
 

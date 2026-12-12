@@ -49,7 +49,9 @@ public class ProfileNotificationServiceImpl implements ProfileNotificationServic
             return;
         } catch (Exception exception) {
             outbox.postpone(event.eventId(), exception.toString());
-            log.warn("Profile notification {} delivery failed: {}", event.eventId(), exception.getMessage());
+            log.atWarn().addKeyValue("eventId", event.eventId())
+                    .addKeyValue("errorType", exception.getClass().getSimpleName())
+                    .log("Profile notification publishing postponed");
             return;
         }
         outbox.markSent(event.eventId());

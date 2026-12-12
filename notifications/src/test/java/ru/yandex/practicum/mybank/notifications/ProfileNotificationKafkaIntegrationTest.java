@@ -18,7 +18,7 @@ import org.apache.kafka.common.serialization.StringSerializer;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.ValueSource;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.context.ConfigurableApplicationContext;
@@ -143,6 +143,8 @@ class ProfileNotificationKafkaIntegrationTest {
                     assertThat(service.getAttempts().get()).isEqualTo(3);
                     assertOffset(admin, group, topic, 2L);
                     assertThat(output).contains("eventId=" + goodId);
+                    assertThat(output).contains("Notification sent to DLT reason=\"DELIVERY_FAILED\" topic=\""
+                            + topic + "\" partition=\"0\" offset=\"0\"");
                 });
                 ConsumerRecord<String, String> deadLetter = readDeadLetter(deadLetterTopic);
                 assertThat(deadLetter.key()).isEqualTo("bad");
@@ -168,12 +170,12 @@ class ProfileNotificationKafkaIntegrationTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {
-            "{broken-json",
+    @CsvSource(delimiter = '|', value = {
+            "{broken-json|JSON_READ_FAILED",
             "{\"eventId\":\"11111111-1111-4111-8111-111111111111\",\"eventType\":\"PROFILE_UPDATED\","
-                    + "\"occurredAt\":\"2026-01-01T10:00:00Z\",\"login\":\"\"}"
+                    + "\"occurredAt\":\"2026-01-01T10:00:00Z\",\"login\":\"\"}|VALIDATION_FAILED"
     })
-    void sendsMalformedOrInvalidEventToDeadLetterAndContinues(String badJson, CapturedOutput output) throws Exception {
+    void sendsMalformedOrInvalidEventToDeadLetterAndContinues(String badJson, String reason, CapturedOutput output) throws Exception {
         String topic = "profile-invalid-" + UUID.randomUUID();
         String group = "notifications-invalid-" + UUID.randomUUID();
         UUID goodId = UUID.randomUUID();
@@ -190,6 +192,8 @@ class ProfileNotificationKafkaIntegrationTest {
                     assertThat(failures.get()).isEqualTo(3);
                     assertOffset(admin, group, topic, 2L);
                     assertThat(output).contains("eventId=" + goodId);
+                    assertThat(output).contains("Notification sent to DLT reason=\"" + reason + "\" topic=\"" + topic
+                            + "\" partition=\"0\" offset=\"0\"");
                 });
                 ConsumerRecord<String, String> deadLetter = readDeadLetter(topic + ".dlt");
                 assertThat(deadLetter.key()).isEqualTo("bad");

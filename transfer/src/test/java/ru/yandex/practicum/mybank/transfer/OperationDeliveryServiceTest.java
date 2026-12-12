@@ -7,6 +7,8 @@ import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.kafka.support.SendResult;
+import org.springframework.security.oauth2.core.OAuth2AuthorizationException;
+import org.springframework.security.oauth2.core.OAuth2Error;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.context.jdbc.Sql;
@@ -148,6 +150,22 @@ class OperationDeliveryServiceTest {
     }
 
     @Test
+    void postponesWhenOAuthAuthorizationFails() {
+        UUID id = UUID.randomUUID();
+        TransferRequest request = new TransferRequest(id, "petrov", 10);
+        when(accounts.execute(any(RecordedMoneyOperation.class)))
+                .thenThrow(new OAuth2AuthorizationException(new OAuth2Error("invalid_client")));
+
+        assertThatExceptionOfType(OperationUnavailableException.class)
+                .isThrownBy(() -> operations.transfer("ivanov", request))
+                .satisfies(exception -> {
+                    assertThat(exception.getReason()).isEqualTo("OAUTH_ERROR");
+                    assertThat(exception.getUpstreamStatus()).isNull();
+                });
+        assertThat(repository.findById(id).orElseThrow().getStatus()).isEqualTo(OperationStatus.PENDING);
+    }
+
+    @Test
     void recoversAnOperationAfterLosingTheAccountsResponse() {
         UUID id = UUID.randomUUID();
         TransferRequest request = new TransferRequest(id, "petrov", 10);
@@ -167,7 +185,8 @@ class OperationDeliveryServiceTest {
         acknowledgeMessages();
 
         assertThatExceptionOfType(OperationUnavailableException.class)
-                .isThrownBy(() -> operations.transfer("ivanov", request));
+                .isThrownBy(() -> operations.transfer("ivanov", request))
+                .satisfies(exception -> assertThat(exception.getReason()).isEqualTo("ACCOUNTS_REQUEST_FAILED"));
         service.deliverBatch();
         verifyNoInteractions(template);
         RecordedMoneyOperation pending = repository.findById(id).orElseThrow();

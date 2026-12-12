@@ -47,7 +47,9 @@ public class OperationDeliveryServiceImpl implements OperationDeliveryService {
             return;
         } catch (Exception exception) {
             outbox.postpone(event.eventId(), exception.toString());
-            log.warn("Notification {} delivery failed: {}", event.eventId(), exception.getMessage());
+            log.atWarn().addKeyValue("eventId", event.eventId())
+                    .addKeyValue("errorType", exception.getClass().getSimpleName())
+                    .log("Notification publishing postponed: {}", exception.getMessage());
             return;
         }
         outbox.markSent(event.eventId());

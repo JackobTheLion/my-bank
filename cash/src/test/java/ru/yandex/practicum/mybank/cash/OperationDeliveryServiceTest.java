@@ -27,6 +27,7 @@ import ru.yandex.practicum.mybank.commons.dto.MoneyOperationResponse;
 import ru.yandex.practicum.mybank.commons.event.NotificationEvent;
 import ru.yandex.practicum.mybank.commons.event.NotificationEventType;
 
+import java.net.http.HttpTimeoutException;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -158,7 +159,7 @@ class OperationDeliveryServiceTest {
             assertThat(operation.getId()).isEqualTo(id);
             assertThat(TransactionSynchronizationManager.isActualTransactionActive()).isFalse();
             assertThat(reload(operation).getStatus()).isEqualTo(OperationStatus.PENDING);
-            throw new ResourceAccessException("Accounts response lost");
+            throw new ResourceAccessException("Accounts response lost", new HttpTimeoutException("Response timed out"));
         }).thenAnswer(invocation -> {
             RecordedMoneyOperation operation = invocation.getArgument(0);
             assertThat(operation.getId()).isEqualTo(id);
@@ -168,7 +169,11 @@ class OperationDeliveryServiceTest {
         acknowledgeMessages();
 
         assertThatExceptionOfType(OperationUnavailableException.class)
-                .isThrownBy(() -> operations.applyCashOperation("ivanov", request));
+                .isThrownBy(() -> operations.applyCashOperation("ivanov", request))
+                .satisfies(exception -> {
+                    assertThat(exception.getReason()).isEqualTo("ACCOUNTS_TIMEOUT");
+                    assertThat(exception.getUpstreamStatus()).isNull();
+                });
         service.deliverBatch();
         verifyNoInteractions(template);
         RecordedMoneyOperation pending = repository.findById(id).orElseThrow();
