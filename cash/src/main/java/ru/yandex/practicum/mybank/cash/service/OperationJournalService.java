@@ -1,7 +1,7 @@
 package ru.yandex.practicum.mybank.cash.service;
 
 import ru.yandex.practicum.mybank.cash.model.RecordedMoneyOperation;
-import ru.yandex.practicum.mybank.commons.event.NotificationEvent;
+import ru.yandex.practicum.mybank.commons.event.PendingNotification;
 
 import java.util.List;
 import java.util.UUID;
@@ -13,11 +13,11 @@ public interface OperationJournalService {
 
     void markApplied(UUID operationId, long balance);
 
-    void markRejected(UUID operationId, int status, String error);
+    boolean markRejected(UUID operationId, int status, String error);
 
     void postponePending(UUID operationId);
 
-    List<NotificationEvent> findBatch();
+    List<PendingNotification> findBatch();
 
     void markSent(UUID operationId);
 

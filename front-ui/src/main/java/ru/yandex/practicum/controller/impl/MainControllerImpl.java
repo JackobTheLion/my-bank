@@ -1,6 +1,7 @@
 package ru.yandex.practicum.controller.impl;
 
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.validation.BindingResult;
@@ -23,6 +24,7 @@ import java.util.UUID;
 
 @Controller
 @RequiredArgsConstructor
+@Slf4j
 public class MainControllerImpl implements MainController {
 
     private final AccountsClient accountsClient;
@@ -81,6 +83,8 @@ public class MainControllerImpl implements MainController {
             String rejectionCode,
             Runnable action
     ) {
+        log.atDebug().addKeyValue("form", errors.getObjectName())
+                .log("Processing bank form");
         if (errors.hasErrors()) {
             if (errors.hasFieldErrors("operationId")) {
                 model.addAttribute(errors.getObjectName() + "NewOperationId", UUID.randomUUID());
@@ -90,6 +94,9 @@ public class MainControllerImpl implements MainController {
         try {
             action.run();
         } catch (ProfileUpdateRejectedException | MoneyOperationRejectedException exception) {
+            log.atWarn().addKeyValue("form", errors.getObjectName())
+                    .addKeyValue("reason", rejectionCode)
+                    .log("Bank form rejected");
             if (exception instanceof MoneyOperationRejectedException rejection && !rejection.isRetryWithSameId()) {
                 model.addAttribute(errors.getObjectName() + "NewOperationId", UUID.randomUUID());
             }

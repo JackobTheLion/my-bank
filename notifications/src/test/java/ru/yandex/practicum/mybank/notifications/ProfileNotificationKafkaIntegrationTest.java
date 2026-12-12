@@ -2,6 +2,7 @@ package ru.yandex.practicum.mybank.notifications;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import io.micrometer.core.instrument.MeterRegistry;
 import org.apache.kafka.clients.admin.Admin;
 import org.apache.kafka.clients.admin.NewTopic;
 import org.apache.kafka.clients.admin.OffsetSpec;
@@ -17,7 +18,7 @@ import org.apache.kafka.common.serialization.StringSerializer;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.ValueSource;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.context.ConfigurableApplicationContext;
@@ -55,6 +56,8 @@ import static org.mockito.Mockito.*;
 @ExtendWith(OutputCaptureExtension.class)
 class ProfileNotificationKafkaIntegrationTest {
 
+    private static final String DELIVERY_FAILURES = "bank.notifications.delivery.failures";
+
     @Container
     private static final KafkaContainer KAFKA = new KafkaContainer("apache/kafka:4.3.2")
             .withEnv("KAFKA_AUTO_CREATE_TOPICS_ENABLE", "false");
@@ -67,12 +70,13 @@ class ProfileNotificationKafkaIntegrationTest {
              ConfigurableApplicationContext accounts = NotificationIntegrationApplications.accounts(KAFKA, topic)) {
             admin.createTopics(List.of(new NewTopic(topic, 1, (short) 1))).all().get(10, TimeUnit.SECONDS);
             ProfileNotification first = updateAndPublish(accounts, "Первое имя");
-            assertJsonContract(accounts.getBean(ObjectMapper.class), topic, first);
+            String traceId = assertJsonContract(accounts.getBean(ObjectMapper.class), topic, first);
 
             try (ConfigurableApplicationContext notifications =
                          NotificationIntegrationApplications.notifications(KAFKA, topic, group)) {
                 await().atMost(Duration.ofSeconds(30)).untilAsserted(() -> {
-                    assertThat(output).contains("login=ivanov, type=PROFILE_UPDATED, eventId=" + first.getId());
+                    assertThat(output.getAll().lines()).anySatisfy(line -> assertThat(line)
+                            .contains(traceId, "login=ivanov, type=PROFILE_UPDATED, eventId=" + first.getId()));
                     assertOffset(admin, group, topic, 1L);
                 });
             }
@@ -106,6 +110,7 @@ class ProfileNotificationKafkaIntegrationTest {
                     assertOffset(admin, group, topic, 1L);
                 });
                 assertThat(latestOffset(admin, topic + ".dlt")).isZero();
+                assertThat(notifications.getBean(MeterRegistry.class).find(DELIVERY_FAILURES).counters()).isEmpty();
             }
         }
     }
@@ -138,12 +143,16 @@ class ProfileNotificationKafkaIntegrationTest {
                     assertThat(service.getAttempts().get()).isEqualTo(3);
                     assertOffset(admin, group, topic, 2L);
                     assertThat(output).contains("eventId=" + goodId);
+                    assertThat(output).contains("Notification sent to DLT reason=\"DELIVERY_FAILED\" topic=\""
+                            + topic + "\" partition=\"0\" offset=\"0\"");
                 });
                 ConsumerRecord<String, String> deadLetter = readDeadLetter(deadLetterTopic);
                 assertThat(deadLetter.key()).isEqualTo("bad");
                 assertThat(new ObjectMapper().readTree(deadLetter.value()).path("payload").asText()).isEqualTo(badJson);
                 assertDeadLetterHeaders(deadLetter, topic);
                 assertThat(latestOffset(admin, deadLetterTopic)).isEqualTo(1L);
+                assertThat(notifications.getBean(MeterRegistry.class)
+                        .get(DELIVERY_FAILURES).tag("login", "ivanov").counter().count()).isEqualTo(1);
             }
         }
     }
@@ -161,12 +170,12 @@ class ProfileNotificationKafkaIntegrationTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {
-            "{broken-json",
+    @CsvSource(delimiter = '|', value = {
+            "{broken-json|JSON_READ_FAILED",
             "{\"eventId\":\"11111111-1111-4111-8111-111111111111\",\"eventType\":\"PROFILE_UPDATED\","
-                    + "\"occurredAt\":\"2026-01-01T10:00:00Z\",\"login\":\"\"}"
+                    + "\"occurredAt\":\"2026-01-01T10:00:00Z\",\"login\":\"\"}|VALIDATION_FAILED"
     })
-    void sendsMalformedOrInvalidEventToDeadLetterAndContinues(String badJson, CapturedOutput output) throws Exception {
+    void sendsMalformedOrInvalidEventToDeadLetterAndContinues(String badJson, String reason, CapturedOutput output) throws Exception {
         String topic = "profile-invalid-" + UUID.randomUUID();
         String group = "notifications-invalid-" + UUID.randomUUID();
         UUID goodId = UUID.randomUUID();
@@ -183,12 +192,15 @@ class ProfileNotificationKafkaIntegrationTest {
                     assertThat(failures.get()).isEqualTo(3);
                     assertOffset(admin, group, topic, 2L);
                     assertThat(output).contains("eventId=" + goodId);
+                    assertThat(output).contains("Notification sent to DLT reason=\"" + reason + "\" topic=\"" + topic
+                            + "\" partition=\"0\" offset=\"0\"");
                 });
                 ConsumerRecord<String, String> deadLetter = readDeadLetter(topic + ".dlt");
                 assertThat(deadLetter.key()).isEqualTo("bad");
                 assertThat(new ObjectMapper().readTree(deadLetter.value()).path("payload").asText()).isEqualTo(badJson);
                 assertDeadLetterHeaders(deadLetter, topic);
                 assertThat(latestOffset(admin, topic + ".dlt")).isEqualTo(1L);
+                assertThat(notifications.getBean(MeterRegistry.class).find(DELIVERY_FAILURES).counters()).isEmpty();
             }
         }
     }
@@ -278,7 +290,7 @@ class ProfileNotificationKafkaIntegrationTest {
                 .get(partition).offset();
     }
 
-    private void assertJsonContract(ObjectMapper mapper, String topic, ProfileNotification expected) throws Exception {
+    private String assertJsonContract(ObjectMapper mapper, String topic, ProfileNotification expected) throws Exception {
         Map<String, Object> properties = Map.of("bootstrap.servers", KAFKA.getBootstrapServers(),
                 "enable.auto.commit", false);
         try (KafkaConsumer<String, String> consumer = new KafkaConsumer<>(properties,
@@ -289,7 +301,9 @@ class ProfileNotificationKafkaIntegrationTest {
             assertThat(records.count()).isEqualTo(1);
             ConsumerRecord<String, String> record = records.iterator().next();
             assertThat(record.key()).isEqualTo(expected.getId().toString());
-            assertThat(record.headers()).isEmpty();
+            assertThat(record.headers()).extracting(header -> header.key()).containsExactly("traceparent");
+            String traceparent = new String(record.headers().lastHeader("traceparent").value(), StandardCharsets.UTF_8);
+            assertThat(traceparent).matches("00-[0-9a-f]{32}-[0-9a-f]{16}-0[01]");
             JsonNode json = mapper.readTree(record.value());
             assertThat(json.size()).isEqualTo(4);
             assertThat(json.path("eventId").asText()).isEqualTo(expected.getId().toString());
@@ -297,6 +311,7 @@ class ProfileNotificationKafkaIntegrationTest {
             assertThat(json.path("occurredAt").asText()).isEqualTo(expected.getCreatedAt().toString());
             assertThat(json.path("login").asText()).isEqualTo("ivanov");
             assertThat(json.has("schemaVersion")).isFalse();
+            return traceparent.split("-")[1];
         }
     }
 

@@ -9,6 +9,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.kafka.annotation.KafkaListener;
 import org.springframework.stereotype.Component;
 import ru.yandex.practicum.mybank.commons.event.NotificationEvent;
+import ru.yandex.practicum.mybank.notifications.exception.NotificationDeliveryException;
 import ru.yandex.practicum.mybank.notifications.messaging.NotificationEventListener;
 import ru.yandex.practicum.mybank.notifications.service.NotificationService;
 
@@ -31,6 +32,10 @@ public class NotificationEventListenerImpl implements NotificationEventListener 
         if (!violations.isEmpty()) {
             throw new ConstraintViolationException(violations);
         }
-        notificationServices.forEach(notificationService -> notificationService.notify(event));
+        try {
+            notificationServices.forEach(notificationService -> notificationService.notify(event));
+        } catch (RuntimeException exception) {
+            throw new NotificationDeliveryException(event.login(), exception);
+        }
     }
 }

@@ -1,0 +1,8 @@
+image: grafana/grafana:13.4.0
+nodePort: 30012
+resources:
+  requests:
+    cpu: 100m
+    memory: 256Mi
+  limits:
+    memory: 768Mi

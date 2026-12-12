@@ -1,6 +1,8 @@
 package ru.yandex.practicum.mybank.transfer.service.impl;
 
+import io.micrometer.core.instrument.MeterRegistry;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
 import org.springframework.security.oauth2.core.OAuth2AuthorizationException;
@@ -10,6 +12,7 @@ import org.springframework.web.client.RestClientResponseException;
 import ru.yandex.practicum.mybank.commons.dto.MoneyOperationResponse;
 import ru.yandex.practicum.mybank.commons.dto.TransferRequest;
 import ru.yandex.practicum.mybank.commons.event.NotificationEventType;
+import ru.yandex.practicum.mybank.commons.tracing.DeferredTracing;
 import ru.yandex.practicum.mybank.transfer.exception.OperationRejectedException;
 import ru.yandex.practicum.mybank.transfer.exception.OperationUnavailableException;
 import ru.yandex.practicum.mybank.transfer.model.RecordedMoneyOperation;
@@ -17,16 +20,23 @@ import ru.yandex.practicum.mybank.transfer.service.AccountsOperationClient;
 import ru.yandex.practicum.mybank.transfer.service.OperationJournalService;
 import ru.yandex.practicum.mybank.transfer.service.TransferService;
 
+import java.net.SocketTimeoutException;
+import java.net.http.HttpTimeoutException;
+
 @Service
 @RequiredArgsConstructor
+@Slf4j
 public class TransferServiceImpl implements TransferService {
     private final AccountsOperationClient accounts;
     private final OperationJournalService journal;
+    private final DeferredTracing tracing;
+    private final MeterRegistry metrics;
 
     @Override
     public MoneyOperationResponse transfer(String senderLogin, TransferRequest request) {
         NotificationEventType eventType = NotificationEventType.TRANSFER_SENT;
         RecordedMoneyOperation operation = new RecordedMoneyOperation(request.operationId(), senderLogin, request.recipientLogin(), eventType, request.amount());
+        operation.setTraceparent(tracing.currentTraceparent());
         return process(journal.findOrRegister(operation));
     }
 
@@ -34,7 +44,7 @@ public class TransferServiceImpl implements TransferService {
     public void recoverPending() {
         for (RecordedMoneyOperation operation : journal.findPending()) {
             try {
-                applyPending(operation);
+                tracing.run("money-operation.recover", operation.getTraceparent(), () -> applyPending(operation));
             } catch (OperationRejectedException | OperationUnavailableException exception) {
                 // Журнал уже хранит отказ или время следующей попытки.
             }
@@ -51,17 +61,32 @@ public class TransferServiceImpl implements TransferService {
     }
 
     private MoneyOperationResponse applyPending(RecordedMoneyOperation operation) {
+        log.atDebug().addKeyValue("operationId", operation.getId())
+                .log("Processing pending transfer");
         MoneyOperationResponse response;
         try {
             response = execute(operation);
         } catch (OperationRejectedException exception) {
-            journal.markRejected(operation.getId(), exception.getStatus().value(), exception.getMessage());
+            boolean rejected = journal.markRejected(operation.getId(), exception.getStatus().value(), exception.getMessage());
+            if (rejected) {
+                log.atWarn().addKeyValue("operationId", operation.getId())
+                        .addKeyValue("status", exception.getStatus().value())
+                        .log("Transfer rejected");
+                metrics.counter("bank.transfer.failures",
+                        "sender", operation.getLogin(),
+                        "recipient", operation.getRecipientLogin()).increment();
+            }
             throw exception;
         } catch (OperationUnavailableException exception) {
             journal.postponePending(operation.getId());
+            log.atWarn().addKeyValue("operationId", operation.getId())
+                    .addKeyValue("reason", exception.getReason())
+                    .log("Transfer postponed");
             throw exception;
         }
         journal.markApplied(operation.getId(), response.balance());
+        log.atInfo().addKeyValue("operationId", operation.getId())
+                .log("Transfer applied");
         return response;
     }
 
@@ -69,7 +94,7 @@ public class TransferServiceImpl implements TransferService {
         try {
             MoneyOperationResponse response = accounts.execute(operation);
             if (response == null || response.balance() == null) {
-                throw new OperationUnavailableException();
+                throw new OperationUnavailableException("ACCOUNTS_EMPTY_RESPONSE");
             }
             return response;
         } catch (RestClientResponseException exception) {
@@ -77,9 +102,12 @@ public class TransferServiceImpl implements TransferService {
             if (status == 400 || status == 404 || status == 409 || status == 422) {
                 throw new OperationRejectedException(HttpStatus.valueOf(status), detail(exception));
             }
-            throw new OperationUnavailableException();
-        } catch (RestClientException | OAuth2AuthorizationException exception) {
-            throw new OperationUnavailableException();
+            throw new OperationUnavailableException("ACCOUNTS_HTTP_ERROR", status);
+        } catch (OAuth2AuthorizationException exception) {
+            throw new OperationUnavailableException("OAUTH_ERROR");
+        } catch (RestClientException exception) {
+            boolean timeout = exception.contains(HttpTimeoutException.class) || exception.contains(SocketTimeoutException.class);
+            throw new OperationUnavailableException(timeout ? "ACCOUNTS_TIMEOUT" : "ACCOUNTS_REQUEST_FAILED");
         }
     }
 

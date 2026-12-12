@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<configuration>
+    <include resource="org/springframework/boot/logging/logback/defaults.xml"/>
+    <include resource="org/springframework/boot/logging/logback/console-appender.xml"/>
+
+    <root level="INFO">
+        <appender-ref ref="CONSOLE"/>
+    </root>
+
+    <springProfile name="kubernetes">
+        <springProperty name="serviceName" source="spring.application.name" defaultValue="my-bank"/>
+        <springProperty name="logstashDestination" source="logging.logstash.destination" defaultValue="logstash:5000"/>
+        <appender name="LOGSTASH" class="net.logstash.logback.appender.LogstashTcpSocketAppender">
+            <destination>${logstashDestination}</destination>
+            <shutdownGracePeriod>5 seconds</shutdownGracePeriod>
+            <encoder class="net.logstash.logback.encoder.LogstashEncoder">
+                <customFields>{"service":"${serviceName}"}</customFields>
+                <fieldNames>
+                    <logger>logger</logger>
+                </fieldNames>
+                <includeMdcKeyName>traceId</includeMdcKeyName>
+                <includeMdcKeyName>spanId</includeMdcKeyName>
+            </encoder>
+        </appender>
+        <root>
+            <appender-ref ref="LOGSTASH"/>
+        </root>
+    </springProfile>
+
+    <logger name="org.springframework.kafka.support.LoggingProducerListener" level="OFF"/>
+</configuration>

@@ -8,6 +8,7 @@ import ru.yandex.practicum.mybank.commons.dto.AccountsCashOperationRequest;
 import ru.yandex.practicum.mybank.commons.dto.CashAction;
 import ru.yandex.practicum.mybank.commons.event.NotificationEvent;
 import ru.yandex.practicum.mybank.commons.event.NotificationEventType;
+import ru.yandex.practicum.mybank.commons.event.PendingNotification;
 
 @Mapper(componentModel = MappingConstants.ComponentModel.SPRING)
 public interface RecordedMoneyOperationMapper {
@@ -15,6 +16,9 @@ public interface RecordedMoneyOperationMapper {
     @Mapping(target = "eventId", source = "id")
     @Mapping(target = "occurredAt", source = "createdAt")
     NotificationEvent toEvent(RecordedMoneyOperation operation);
+
+    @Mapping(target = "event", source = "operation")
+    PendingNotification toPendingNotification(RecordedMoneyOperation operation);
 
     @Mapping(target = "action", source = "eventType")
     @Mapping(target = "operationId", source = "id")

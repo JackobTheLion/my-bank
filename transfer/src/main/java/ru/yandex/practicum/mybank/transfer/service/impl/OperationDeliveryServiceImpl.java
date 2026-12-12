@@ -7,6 +7,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import ru.yandex.practicum.mybank.commons.event.NotificationEvent;
+import ru.yandex.practicum.mybank.commons.event.PendingNotification;
+import ru.yandex.practicum.mybank.commons.tracing.DeferredTracing;
 import ru.yandex.practicum.mybank.transfer.service.OperationDeliveryService;
 import ru.yandex.practicum.mybank.transfer.service.OperationJournalService;
 
@@ -20,13 +22,14 @@ public class OperationDeliveryServiceImpl implements OperationDeliveryService {
 
     private final OperationJournalService outbox;
     private final KafkaTemplate<String, NotificationEvent> kafkaTemplate;
+    private final DeferredTracing tracing;
 
     @Override
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
     public void deliverBatch() {
-        List<NotificationEvent> batch = outbox.findBatch();
-        for (NotificationEvent event : batch) {
-            deliver(event);
+        List<PendingNotification> batch = outbox.findBatch();
+        for (PendingNotification notification : batch) {
+            tracing.run("money-notification.deliver", notification.traceparent(), () -> deliver(notification.event()));
             if (Thread.currentThread().isInterrupted()) {
                 return;
             }
@@ -44,7 +47,9 @@ public class OperationDeliveryServiceImpl implements OperationDeliveryService {
             return;
         } catch (Exception exception) {
             outbox.postpone(event.eventId(), exception.toString());
-            log.warn("Notification {} delivery failed: {}", event.eventId(), exception.getMessage());
+            log.atWarn().addKeyValue("eventId", event.eventId())
+                    .addKeyValue("errorType", exception.getClass().getSimpleName())
+                    .log("Notification publishing postponed: {}", exception.getMessage());
             return;
         }
         outbox.markSent(event.eventId());

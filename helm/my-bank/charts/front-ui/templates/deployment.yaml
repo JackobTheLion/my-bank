@@ -24,6 +24,8 @@ spec:
           ports:
             - name: http
               containerPort: {{ .Values.port }}
+            - name: management
+              containerPort: 9091
           env:
             - name: SPRING_PROFILES_ACTIVE
               value: kubernetes
@@ -41,20 +43,20 @@ spec:
           startupProbe:
             httpGet:
               path: /actuator/health/liveness
-              port: http
+              port: management
             periodSeconds: 5
             timeoutSeconds: 2
             failureThreshold: 60
           readinessProbe:
             httpGet:
               path: /actuator/health/readiness
-              port: http
+              port: management
             periodSeconds: 5
             timeoutSeconds: 2
           livenessProbe:
             httpGet:
               path: /actuator/health/liveness
-              port: http
+              port: management
             periodSeconds: 10
             timeoutSeconds: 2
           resources:

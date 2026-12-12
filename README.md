@@ -19,7 +19,8 @@
 друга через Service/DNS, настройки среды хранятся в ConfigMaps и Secrets. Accounts, Cash, Transfer и Keycloak хранят
 данные в PostgreSQL. Для упрощения используем одну базу, одну учетную запись но разные схемы.
 
-Accounts, Cash и Transfer отправляют уведомления через Kafka. Notifications работает без HTTP-сервера и OAuth-клиента.
+Accounts, Cash и Transfer отправляют уведомления через Kafka. В Kubernetes Notifications открывает HTTP-порт для
+Actuator.
 Consul в проекте не используется.
 
 Запросы на операции с наличными и переводы содержат `operationId` (UUID). Повтор с тем же идентификатором и теми же
@@ -34,18 +35,21 @@ Consul в проекте не используется.
 Для чистой установки запустите Minikube с Kubernetes `1.37.0`:
 
 ```bash
-minikube start -p my-bank --driver=docker --kubernetes-version=v1.37.0 --cpus=4 --memory=6144 \
-  --ports=127.0.0.1:18080:30080,127.0.0.1:18180:30081,127.0.0.1:9092:30082
+minikube start -p my-bank --driver=docker --kubernetes-version=v1.37.0 --cpus=4 --memory=10240 \
+  --ports=127.0.0.1:18080:30080,127.0.0.1:18180:30081,127.0.0.1:9092:30082,127.0.0.1:30011:30011,127.0.0.1:3000:30012,127.0.0.1:5601:30013
 ```
+
+Docker публикует порты при создании профиля. Чтобы добавить порт к существующему профилю, потребуется пересоздать
+локальный кластер. Перед этим сохраните нужные данные.
 
 ## Helm-чарты
 
 Инфраструктура и приложение устанавливаются разными чартами:
 
-| Чарт                 | Что содержит                                                           |
-|----------------------|------------------------------------------------------------------------|
-| `helm/my-bank-infra` | Сабчарты PostgreSQL, Keycloak, Kafka и общий Secret `bank-credentials` |
-| `helm/my-bank`       | Сабчарты Front UI, Gateway, Accounts, Cash, Transfer и Notifications   |
+| Чарт                 | Что содержит                                                                              |
+|----------------------|-------------------------------------------------------------------------------------------|
+| `helm/my-bank-infra` | PostgreSQL, Keycloak, Kafka, Zipkin, Prometheus, Grafana, ELK и Secret `bank-credentials` |
+| `helm/my-bank`       | Сабчарты Front UI, Gateway, Accounts, Cash, Transfer и Notifications                      |
 
 Скрипт передаёт обоим чартам общие настройки из `helm/values-shared.yaml`. Внутренний адрес Kafka задан в
 `global.kafka.bootstrapServers`. Если меняете имя Kafka-кластера, обновите и этот адрес.
@@ -124,6 +128,50 @@ NodePort единственного брокера. Kafka возвращает �
 Если поменяли имена топиков в `helm/values-shared.yaml`, передайте их при запуске Compose через
 `NOTIFICATIONS_TOPIC` и `NOTIFICATIONS_DLT_TOPIC`.
 При смене опубликованного порта задайте новый адрес в `KAFKA_BOOTSTRAP_SERVERS`.
+
+### Трейсы в Zipkin
+
+В Minikube приложения отправляют трейсы через внутренний Service `zipkin`.
+Для профиля с пробросом порта из команды установки интерфейс доступен
+на [localhost:30011](http://localhost:30011/zipkin/).
+В Docker Compose откройте [localhost:9411](http://localhost:9411/zipkin/).
+
+В Zipkin выберите сервис `front-ui` и найдите трейс после успешного перевода.
+В одном трейсе видны запросы через Gateway и Transfer в Accounts, SQL-запросы,
+а после фоновой отправки — спаны Kafka и Notifications.
+
+В Minikube настройки адреса коллектора и доли записываемых трейсов находятся в
+`global.zipkin` файла `helm/values-shared.yaml`. Для демонстрации Minikube и Compose записывают все трейсы.
+Zipkin хранит их в памяти, поэтому после его перезапуска история очищается.
+
+### Метрики в Prometheus и Grafana
+
+В Kubernetes Prometheus собирает метрики шести приложений через внутренний порт `9091`. Метка `application`
+соответствует имени сервиса.
+
+Если профиль создан командой из README, откройте [дашборд Grafana](http://localhost:3000/d/my-bank). Minikube
+направляет запросы с `localhost:3000` на NodePort `30012`. Для первого входа используйте `admin` / `admin`.
+На дашборде можно выбрать сервис и посмотреть HTTP, JVM, Kafka, Hikari и бизнес-метрики.
+
+Чтобы увидеть бизнес-метрики, попробуйте снять или перевести сумму выше остатка. Три отдельных отказа перевода за пять
+минут активируют правило **Three Rejected Transfers** в Grafana. HTTP-панели основаны на
+[Spring Boot Observability, ревизия 2](https://grafana.com/grafana/dashboards/17175-spring-boot-observability/).
+
+### Логи в Kibana
+
+Приложения пишут в stdout в стандартном текстовом формате Spring Boot. В профиле `kubernetes` аппендер Logback
+отправляет JSON-записи по TCP в `logstash:5000`. Logstash сохраняет их в индексах Elasticsearch `my-bank-logs-*`.
+В локальном стенде Elasticsearch хранит данные во временном томе пода.
+
+Если профиль Minikube создан командой из README, откройте
+[My Bank Log Events в Kibana](http://localhost:5601/app/discover#/view/my-bank-log-events).
+Minikube направляет запросы с `localhost:5601` на NodePort `30013`. Helm создаёт поиск на основе представления **My Bank
+Logs** с полем времени `@timestamp`.
+В строке поиска можно указать `service: cash and level: WARN` или найти записи всех сервисов по `traceId` из Zipkin.
+
+В задании требуется отправлять логи напрямую, однако надежнее будет писать их в файл и отправлять side-car Fluent Bit в
+Elasticsearch. Так мы соблюдем принцип единой ответственности и сможем увидеть логи уже попавшие в stdout, после
+аварийной остановки JVM.
 
 ## Сборка и тесты
 

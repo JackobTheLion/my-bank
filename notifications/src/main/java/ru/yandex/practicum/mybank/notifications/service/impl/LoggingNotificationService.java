@@ -13,7 +13,9 @@ public class LoggingNotificationService implements NotificationService {
 
     @Override
     public void notify(NotificationEvent event) {
-        log.info("Notification received: login={}, type={}, eventId={}, occurredAt={}",
-                event.login(), event.eventType(), event.eventId(), event.occurredAt());
+        log.atInfo().addKeyValue("eventId", event.eventId())
+                .addKeyValue("eventType", event.eventType())
+                .log("Notification received: login={}, type={}, eventId={}, occurredAt={}",
+                        event.login(), event.eventType(), event.eventId(), event.occurredAt());
     }
 }

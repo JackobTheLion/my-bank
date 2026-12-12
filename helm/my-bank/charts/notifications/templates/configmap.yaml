@@ -5,6 +5,8 @@ metadata:
 data:
   application-kubernetes.yaml: |
     spring:
+      main:
+        web-application-type: servlet
       kafka:
         bootstrap-servers: {{ .Values.global.kafka.bootstrapServers | quote }}
         producer:
@@ -28,3 +30,20 @@ data:
     notifications:
       topic: {{ .Values.global.kafka.topic | quote }}
       dead-letter-topic: {{ .Values.global.kafka.deadLetterTopic | quote }}
+    server:
+      port: 9091
+    management:
+      endpoint:
+        health:
+          probes:
+            enabled: true
+      endpoints:
+        web:
+          exposure:
+            include: health,prometheus
+      zipkin:
+        tracing:
+          endpoint: {{ .Values.global.zipkin.endpoint | quote }}
+      tracing:
+        sampling:
+          probability: {{ .Values.global.zipkin.samplingProbability }}

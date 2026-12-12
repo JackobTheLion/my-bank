@@ -10,6 +10,8 @@ import org.springframework.transaction.annotation.Transactional;
 import ru.yandex.practicum.mybank.accounts.service.ProfileNotificationOutboxService;
 import ru.yandex.practicum.mybank.accounts.service.ProfileNotificationService;
 import ru.yandex.practicum.mybank.commons.event.NotificationEvent;
+import ru.yandex.practicum.mybank.commons.event.PendingNotification;
+import ru.yandex.practicum.mybank.commons.tracing.DeferredTracing;
 
 import java.util.List;
 import java.util.concurrent.TimeUnit;
@@ -21,14 +23,15 @@ public class ProfileNotificationServiceImpl implements ProfileNotificationServic
 
     private final ProfileNotificationOutboxService outbox;
     private final KafkaTemplate<String, NotificationEvent> kafkaTemplate;
+    private final DeferredTracing tracing;
 
     @Override
     @Scheduled(fixedDelayString = "${accounts.notifications.poll-delay:PT5S}")
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
     public void deliverBatch() {
-        List<NotificationEvent> batch = outbox.findBatch();
-        for (NotificationEvent event : batch) {
-            deliver(event);
+        List<PendingNotification> batch = outbox.findBatch();
+        for (PendingNotification notification : batch) {
+            tracing.run("profile-notification.deliver", notification.traceparent(), () -> deliver(notification.event()));
             if (Thread.currentThread().isInterrupted()) {
                 return;
             }
@@ -46,7 +49,9 @@ public class ProfileNotificationServiceImpl implements ProfileNotificationServic
             return;
         } catch (Exception exception) {
             outbox.postpone(event.eventId(), exception.toString());
-            log.warn("Profile notification {} delivery failed: {}", event.eventId(), exception.getMessage());
+            log.atWarn().addKeyValue("eventId", event.eventId())
+                    .addKeyValue("errorType", exception.getClass().getSimpleName())
+                    .log("Profile notification publishing postponed");
             return;
         }
         outbox.markSent(event.eventId());

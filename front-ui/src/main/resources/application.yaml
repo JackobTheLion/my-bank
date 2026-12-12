@@ -35,6 +35,15 @@ gateway:
   base-url: ${GATEWAY_BASE_URL:http://localhost:8081}
 
 management:
+  metrics:
+    tags:
+      application: ${spring.application.name}
+    distribution:
+      percentiles-histogram:
+        http.server.requests: true
+  tracing:
+    propagation:
+      type: w3c
   endpoint:
     health:
       probes:

@@ -1,0 +1,23 @@
+stackVersion: "9.5.7"
+elasticsearch:
+  resources:
+    requests:
+      cpu: 250m
+      memory: 768Mi
+    limits:
+      memory: 1280Mi
+logstash:
+  resources:
+    requests:
+      cpu: 100m
+      memory: 512Mi
+    limits:
+      memory: 896Mi
+kibana:
+  nodePort: 30013
+  resources:
+    requests:
+      cpu: 200m
+      memory: 768Mi
+    limits:
+      memory: 2Gi

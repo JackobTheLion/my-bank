@@ -62,6 +62,7 @@ public final class NotificationIntegrationApplications {
         arguments.add("--notifications.dead-letter-topic=" + deadLetterTopic);
         arguments.add("--spring.kafka.consumer.group-id=" + group);
         arguments.add("--notifications.logging.enabled=true");
+        arguments.add("--logging.pattern.console=%-5level [%X{traceId:-}-%X{spanId:-}] %msg %kvp%n%wEx");
         // Accounts добавляет JDBC и Liquibase в тестовый classpath, но consumer не использует БД.
         arguments.add("--spring.autoconfigure.exclude="
                 + "org.springframework.boot.autoconfigure.jdbc.DataSourceAutoConfiguration,"
@@ -89,6 +90,7 @@ public final class NotificationIntegrationApplications {
                 "--spring.config.location=optional:classpath:/no-external-configuration.yaml",
                 "--spring.kafka.bootstrap-servers=" + kafka.getBootstrapServers(),
                 "--spring.security.oauth2.resourceserver.jwt.jwk-set-uri=http://localhost:1/unused",
+                "--management.zipkin.tracing.export.enabled=false",
                 "--server.port=0",
                 "--spring.main.banner-mode=off",
                 "--logging.level.org.apache.kafka=WARN",

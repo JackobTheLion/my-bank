@@ -15,11 +15,12 @@ public interface RecordedMoneyOperationRepository extends JpaRepository<Recorded
 
     @Modifying
     @Query(value = """
-            insert into {h-schema}money_operation (id, login, recipient_login, event_type, amount, created_at, status, next_attempt_at)
-            values (:id, :login, :recipientLogin, :eventType, :amount, :createdAt, 'PENDING', :createdAt)
+            insert into {h-schema}money_operation (id, login, recipient_login, event_type, amount, created_at, status, next_attempt_at, traceparent)
+            values (:id, :login, :recipientLogin, :eventType, :amount, :createdAt, 'PENDING', :createdAt, :traceparent)
             on conflict do nothing
             """, nativeQuery = true)
-    void insertPendingIfAbsent(UUID id, String login, String recipientLogin, String eventType, long amount, Instant createdAt);
+    void insertPendingIfAbsent(UUID id, String login, String recipientLogin, String eventType, long amount,
+                               Instant createdAt, String traceparent);
 
     @Modifying
     @Query("""
@@ -35,7 +36,7 @@ public interface RecordedMoneyOperationRepository extends JpaRepository<Recorded
             set o.status = REJECTED, o.errorStatus = :errorStatus, o.errorMessage = :errorMessage
             where o.id = :id and o.status = PENDING
             """)
-    void markRejected(UUID id, int errorStatus, String errorMessage);
+    int markRejected(UUID id, int errorStatus, String errorMessage);
 
     @Modifying
     @Query("""

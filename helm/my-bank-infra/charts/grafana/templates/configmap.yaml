@@ -1,0 +1,13 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: grafana-config
+data:
+  datasources.yaml: |
+{{ .Files.Get "provisioning/datasources.yaml" | indent 4 }}
+  dashboards.yaml: |
+{{ .Files.Get "provisioning/dashboards.yaml" | indent 4 }}
+  alerting.yaml: |
+{{ .Files.Get "provisioning/alerts.yaml" | indent 4 }}
+  dashboard.json: |
+{{ .Files.Get "dashboards/my-bank.json" | indent 4 }}

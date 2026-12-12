@@ -1,0 +1,7 @@
+apiVersion: 1
+providers:
+  - name: my-bank
+    type: file
+    folder: My Bank
+    options:
+      path: /etc/grafana/dashboards
